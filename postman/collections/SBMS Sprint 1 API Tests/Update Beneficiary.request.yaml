@@ -1,0 +1,24 @@
+$kind: http-request
+description: ""
+url: http://localhost:3000/api/beneficiaries/2
+method: PUT
+body:
+  type: json
+  content: "{\r
+
+    \  \"institution_id\": 1,\r
+
+    \  \"registration_number\": \"POSTMAN-001-UPDATED\",\r
+
+    \  \"national_identification_number\": \"12345678901\",\r
+
+    \  \"full_name\": \"Postman Updated Beneficiary\",\r
+
+    \  \"date_of_birth\": \"2002-05-13\",\r
+
+    \  \"gender\": \"Female\",\r
+
+    \  \"contact_information\": \"updated.postman@example.com\"\r
+
+    }"
+order: 4495636809961125

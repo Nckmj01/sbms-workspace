@@ -1,0 +1,8 @@
+$kind: http-request
+description: ""
+url: http://localhost:3000/api/beneficiaries
+method: POST
+body:
+  type: json
+  content: "{}"
+order: 4502332077126691

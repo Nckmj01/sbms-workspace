@@ -1,0 +1,5 @@
+$kind: http-request
+description: ""
+url: http://localhost:3000/api/beneficiaries
+method: GET
+order: 2919935252526026
