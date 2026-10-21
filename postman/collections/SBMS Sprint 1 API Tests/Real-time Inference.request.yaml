@@ -1,0 +1,19 @@
+$kind: http-request
+url: http://localhost:3000/api/beneficiaries/register
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"registration_number\": \"STR-2026-999\",\r
+
+    \  \"full_name\": \"Jon Doe\",\r
+
+    \  \"national_identification_number\": \"ID-98765432\",\r
+
+    \  \"date_of_birth\": \"2000-05-15\",\r
+
+    \  \"institution_id\": 101\r
+
+    }"
+order: 4502623090810891
