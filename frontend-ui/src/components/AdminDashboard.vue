@@ -6,6 +6,7 @@
       <p>Plan, prioritize, and manage beneficiary records with ease.</p>
     </div>
 
+    <!-- Responsive Grid for Metrics -->
     <section class="metrics-section">
       <div class="metric-card primary-card">
         <div class="card-header">
@@ -35,7 +36,7 @@
     </section>
 
     <div class="dashboard-grid">
-      <!-- 2. Quick-Action Shortcuts -->
+      <!-- Quick-Action Shortcuts -->
       <section class="quick-actions-section dashboard-panel">
         <div class="panel-header">
           <h3>Quick-Action Shortcuts</h3>
@@ -50,27 +51,29 @@
         </div>
       </section>
 
-      <!-- 3. Recent Activity / Audit Stream -->
+      <!-- Recent Activity / Audit Stream -->
       <section class="audit-section dashboard-panel">
         <div class="panel-header">
           <h3>Recent Activity & Audit Stream</h3>
         </div>
-        <table class="audit-table">
-          <thead>
-            <tr>
-              <th>Timestamp</th>
-              <th>User</th>
-              <th>Action Performed</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="log in auditLogs" :key="log.id">
-              <td class="text-muted">{{ log.timestamp }}</td>
-              <td class="font-medium">{{ log.user }}</td>
-              <td>{{ log.action }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-responsive">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>User</th>
+                <th>Action Performed</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="log in auditLogs" :key="log.id">
+                <td class="text-muted text-nowrap">{{ log.timestamp }}</td>
+                <td class="font-medium text-nowrap">{{ log.user }}</td>
+                <td>{{ log.action }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   </div>
@@ -96,9 +99,13 @@ export default {
 </script>
 
 <style scoped>
+/* Prevent any container-level overflow */
 .admin-dashboard {
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   text-align: left;
+  overflow-x: hidden;
 }
 
 .dashboard-header-text {
@@ -116,22 +123,26 @@ export default {
   font-size: 0.95rem;
 }
 
-/* Metrics Widgets */
+/* Metrics Widgets: Responsive CSS Grid replaces rigid flex layout */
 .metrics-section {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 20px;
   margin-bottom: 30px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .metric-card {
-  flex: 1;
   background: #ffffff;
-  padding: 25px;
+  padding: 22px 25px;
   border-radius: 20px;
   border: 1px solid #f3f4f6;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.02);
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0; /* Critical for grid item text wrapping */
 }
 
 .primary-card {
@@ -149,7 +160,7 @@ export default {
 
 .metric-card h4 {
   margin: 0;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-weight: 500;
   color: #6b7280;
 }
@@ -166,6 +177,7 @@ export default {
   background: rgba(255,255,255,0.2);
   border-radius: 50%;
   font-size: 0.8rem;
+  flex-shrink: 0;
 }
 .icon-arrow.dark {
   background: #f3f4f6;
@@ -176,6 +188,7 @@ export default {
   font-size: 2.2rem;
   font-weight: 700;
   margin: 0 0 10px 0;
+  line-height: 1;
 }
 .dark-text {
   color: #111827;
@@ -204,6 +217,8 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .dashboard-panel {
@@ -212,6 +227,8 @@ export default {
   padding: 25px;
   border: 1px solid #f3f4f6;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
+  width: 100%;
 }
 
 .panel-header {
@@ -224,27 +241,33 @@ export default {
   font-weight: 600;
 }
 
-/* Quick Actions */
+/* Quick Actions: Wrapped Flex Container */
 .action-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 15px;
+  width: 100%;
 }
 
 .btn {
   padding: 12px 24px;
   font-weight: 600;
   border: none;
-  border-radius: 12px; /* Pill shape */
+  border-radius: 12px;
   cursor: pointer;
   font-size: 0.95rem;
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   transition: all 0.2s ease;
+  font-family: inherit;
+  flex: 1 1 220px; /* Expands to fill available row space, wraps cleanly when tight */
+  box-sizing: border-box;
 }
 
 .btn.primary {
-  background-color: #166534; /* Forest Green */
+  background-color: #166534;
   color: white;
 }
 .btn.primary:hover {
@@ -260,12 +283,18 @@ export default {
   background-color: #f9fafb;
 }
 
-/* Audit Stream Table */
+/* Audit Stream Table with Fluid Word Wrapping */
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  box-sizing: border-box;
+}
+
 .audit-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  margin-top: 10px;
+  margin-top: 5px;
 }
 
 .audit-table th {
@@ -288,6 +317,11 @@ export default {
   border-bottom: 1px solid #f3f4f6;
   font-size: 0.9rem;
   color: #4b5563;
+  word-break: break-word; /* Allows long text strings to wrap seamlessly */
+}
+
+.text-nowrap {
+  white-space: nowrap;
 }
 
 .text-muted {
@@ -296,5 +330,22 @@ export default {
 .font-medium {
   font-weight: 500;
   color: #111827 !important;
+}
+
+/* Mobile Padding Adjustments */
+@media (max-width: 640px) {
+  .dashboard-panel {
+    padding: 18px;
+  }
+  
+  .metric-card {
+    padding: 18px;
+  }
+  
+  .audit-table td, 
+  .audit-table th {
+    padding: 10px;
+    font-size: 0.82rem;
+  }
 }
 </style>

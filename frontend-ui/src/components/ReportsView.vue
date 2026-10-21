@@ -4,7 +4,7 @@
       <h2>Report Configuration</h2>
       <p class="text-muted">Generate, view, and export system analytics and audit logs.</p>
     </div>
-    
+
     <div class="config-card">
       <div class="form-row">
         <div class="form-group">
@@ -52,11 +52,21 @@
             <th>Action Performed</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody v-if="auditLogs && auditLogs.length > 0">
+          <tr v-for="log in auditLogs" :key="log.id">
+            <td class="text-muted">{{ log.timestamp }}</td>
+            <td class="font-medium">{{ log.user }}</td>
+            <td>{{ log.action }}</td>
+          </tr>
+        </tbody>
+
+        <tbody v-else>
           <tr>
-            <td class="text-muted">2026-08-26 14:32:01</td>
-            <td class="font-medium">Admin_Eunice</td>
-            <td>Merged Record BEN-1092</td>
+            <td colspan="3" class="empty-state-cell">
+              <div class="empty-state-content">
+                <p>No audit activity found for this period.</p>
+              </div>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -97,12 +107,14 @@ export default {
 .page-header {
   margin-bottom: 25px;
 }
+
 .page-header h2 {
   font-size: 1.5rem;
   font-weight: 700;
   color: #111827;
   margin: 0 0 5px 0;
 }
+
 .text-muted {
   color: #6b7280;
   margin: 0;
@@ -122,11 +134,13 @@ export default {
   gap: 25px;
   margin-bottom: 20px;
 }
+
 .form-group {
   flex: 1;
   display: flex;
   flex-direction: column;
 }
+
 .form-group label {
   margin-bottom: 8px;
   font-weight: 500;
@@ -147,6 +161,7 @@ export default {
   transition: all 0.2s ease;
   outline: none;
 }
+
 .custom-input:focus {
   border-color: #166534;
   box-shadow: 0 0 0 3px rgba(22, 101, 52, 0.1);
@@ -156,28 +171,35 @@ export default {
   display: flex;
   gap: 12px;
 }
+
 .btn {
   padding: 10px 20px;
   font-weight: 600;
   border: none;
-  border-radius: 10px; /* Pill shape */
+  border-radius: 10px;
+  /* Pill shape */
   cursor: pointer;
   font-size: 0.95rem;
   transition: all 0.2s ease;
   font-family: inherit;
 }
+
 .primary-btn {
-  background-color: #166534; /* Forest Green */
+  background-color: #166534;
+  /* Forest Green */
   color: white;
 }
+
 .primary-btn:hover {
   background-color: #14532d;
 }
+
 .secondary-btn {
   background-color: #ffffff;
   border: 1px solid #d1d5db;
   color: #374151;
 }
+
 .secondary-btn:hover {
   background-color: #f3f4f6;
 }
@@ -192,38 +214,46 @@ export default {
 .metrics-section {
   margin-bottom: 40px;
 }
+
 .metrics-grid {
   display: flex;
   flex-direction: column;
   gap: 15px;
 }
+
 .metric-row {
   display: flex;
   align-items: center;
   gap: 20px;
 }
-.metric-label {
-  width: 100px;
-  font-weight: 500;
-  color: #4b5563;
-  font-size: 0.95rem;
-}
+
 .progress-bar-bg {
   flex: 1;
   height: 12px;
-  background: #f3f4f6;
+  background-color: #e2e8f0;
   border-radius: 10px;
   overflow: hidden;
+  border: 1px solid #cbd5e1;
 }
+
 .progress-bar-fill {
   height: 100%;
-  background-color: #166534; /* Forest Green */
+  background-color: #166534;
   border-radius: 10px;
+  transition: width 0.4s ease;
 }
-.metric-value {
-  width: 50px;
-  text-align: right;
+
+.metric-label {
+  width: 100px;
   font-weight: 600;
+  color: #374151;
+  font-size: 0.95rem;
+}
+
+.metric-value {
+  width: 55px;
+  text-align: right;
+  font-weight: 700;
   color: #111827;
 }
 
@@ -232,6 +262,7 @@ export default {
   border-collapse: separate;
   border-spacing: 0;
 }
+
 .audit-table th {
   background-color: #f9fafb;
   color: #6b7280;
@@ -243,16 +274,38 @@ export default {
   text-align: left;
   border-bottom: 1px solid #e5e7eb;
 }
-.audit-table th:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
-.audit-table th:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+
+.audit-table th:first-child {
+  border-top-left-radius: 8px;
+  border-bottom-left-radius: 8px;
+}
+
+.audit-table th:last-child {
+  border-top-right-radius: 8px;
+  border-bottom-right-radius: 8px;
+}
+
 .audit-table td {
   padding: 15px;
   border-bottom: 1px solid #f3f4f6;
   font-size: 0.95rem;
   color: #374151;
 }
+
 .font-medium {
   font-weight: 500;
   color: #111827;
+}
+
+.empty-state-cell {
+  text-align: center !important;
+  padding: 40px 20px !important;
+  background-color: #f9fafb;
+}
+
+.empty-state-content p {
+  color: #6b7280;
+  font-size: 0.95rem;
+  margin: 0;
 }
 </style>

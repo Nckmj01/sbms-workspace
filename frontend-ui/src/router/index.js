@@ -3,12 +3,14 @@ import AdminDashboard from '../components/AdminDashboard.vue'
 import RegistrationForm from '../components/RegistrationForm.vue'
 import DuplicatesQueue from '../components/DuplicatesQueue.vue'
 import ReportsView from '../components/ReportsView.vue'
+import ProfileSettingsView from '../components/ProfileSettingsView.vue'
 
 const routes = [
   { path: '/', name: 'Home', component: AdminDashboard },
   { path: '/register', name: 'Register', component: RegistrationForm },
   { path: '/duplicates', name: 'Duplicates', component: DuplicatesQueue },
-  { path: '/reports', name: 'Reports', component: ReportsView }
+  { path: '/reports', name: 'Reports', component: ReportsView },
+  { path: '/settings', name: 'Settings', component: ProfileSettingsView }
 ]
 
 const router = createRouter({

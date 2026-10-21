@@ -8,27 +8,27 @@
     <form @submit.prevent="submitRegistration" class="registration-form">
       <div class="form-grid">
         <div class="form-group">
-          <label>Registration Number</label>
+          <label>Registration Number <span class="required">*</span></label>
           <input v-model="formData.registration_number" type="text" placeholder="e.g., STR-2026-001" required />
         </div>
 
         <div class="form-group">
-          <label>Full Name</label>
+          <label>Full Name <span class="required">*</span></label>
           <input v-model="formData.full_name" type="text" placeholder="First and Last Name" required />
         </div>
 
         <div class="form-group">
-          <label>National ID Number</label>
+          <label>National ID Number <span class="required">*</span></label>
           <input v-model="formData.national_identification_number" type="text" placeholder="e.g., ID-12345678" required />
         </div>
 
         <div class="form-group">
-          <label>Date of Birth</label>
+          <label>Date of Birth <span class="required">*</span></label>
           <input v-model="formData.date_of_birth" type="date" required />
         </div>
 
         <div class="form-group">
-          <label>Institution ID</label>
+          <label>Institution ID <span class="required">*</span></label>
           <input v-model.number="formData.institution_id" type="number" placeholder="e.g., 101" required />
         </div>
       </div>
@@ -142,11 +142,16 @@ export default {
   font-size: 0.9rem;
 }
 
+.required {
+  color: #dc2626;
+  margin-left: 4px;
+}
+
 .form-group input {
   width: 100%;
   padding: 12px 16px;
   box-sizing: border-box;
-  border: 1px solid #e5e7eb;
+  border: 3px solid #d1d7d2;
   border-radius: 12px;
   background-color: #f9fafb;
   color: #111827;

@@ -4,10 +4,36 @@ import App from './App.vue'
 import router from './router'
 
 import { library } from '@fortawesome/fontawesome-svg-core'
-import { faHouse, faUserPlus, faCopy, faChartColumn, faMagnifyingGlass, faBell, faArrowRightFromBracket } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { 
+  faHouse, 
+  faUserPlus, 
+  faCopy, 
+  faChartColumn, 
+  faGear, 
+  faMagnifyingGlass, 
+  faBell, 
+  faArrowRightFromBracket,
+  faChevronLeft,
+  faChevronRight,
+  faSun,
+  faMoon
+} from '@fortawesome/free-solid-svg-icons'
 
-library.add(faHouse, faUserPlus, faCopy, faChartColumn, faMagnifyingGlass, faBell, faArrowRightFromBracket)
+library.add(
+  faHouse, 
+  faUserPlus, 
+  faCopy, 
+  faChartColumn, 
+  faGear, 
+  faMagnifyingGlass, 
+  faBell, 
+  faArrowRightFromBracket,
+  faChevronLeft,
+  faChevronRight,
+  faSun,
+  faMoon
+)
 
 const app = createApp(App)
 app.component('font-awesome-icon', FontAwesomeIcon)
