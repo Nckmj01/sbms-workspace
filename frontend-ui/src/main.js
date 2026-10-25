@@ -1,0 +1,53 @@
+import { createApp } from 'vue'
+import { createAuth0 } from '@auth0/auth0-vue';
+import App from './App.vue'
+import router from './router'
+
+import { library } from '@fortawesome/fontawesome-svg-core'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { 
+  faHouse, 
+  faUserPlus, 
+  faCopy, 
+  faChartColumn, 
+  faGear, 
+  faMagnifyingGlass, 
+  faBell, 
+  faArrowRightFromBracket,
+  faChevronLeft,
+  faChevronRight,
+  faSun,
+  faMoon
+} from '@fortawesome/free-solid-svg-icons'
+
+library.add(
+  faHouse, 
+  faUserPlus, 
+  faCopy, 
+  faChartColumn, 
+  faGear, 
+  faMagnifyingGlass, 
+  faBell, 
+  faArrowRightFromBracket,
+  faChevronLeft,
+  faChevronRight,
+  faSun,
+  faMoon
+)
+
+const app = createApp(App)
+app.component('font-awesome-icon', FontAwesomeIcon)
+app.use(router)
+app.use(
+    createAuth0({
+        domain: "dev-pontlaifk12m6bqz.us.auth0.com",
+        clientId: "koMqrpNIKDOjCeFIg7bdUNM3fYRVidIV",
+        authorizationParams: {
+            redirect_uri: window.location.origin,
+            audience: "http://localhost:3000"
+        },
+        cacheLocation: 'localstorage',
+        useRefreshTokens: true
+    })
+);
+app.mount('#app')

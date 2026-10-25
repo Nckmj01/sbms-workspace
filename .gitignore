@@ -6,3 +6,4 @@ node_modules/
 .cursor/
 .devin/
 .windsurf/
+start-dev.ps1
