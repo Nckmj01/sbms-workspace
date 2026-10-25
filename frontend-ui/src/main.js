@@ -45,7 +45,9 @@ app.use(
         authorizationParams: {
             redirect_uri: window.location.origin,
             audience: "http://localhost:3000"
-        }
+        },
+        cacheLocation: 'localstorage',
+        useRefreshTokens: true
     })
 );
 app.mount('#app')

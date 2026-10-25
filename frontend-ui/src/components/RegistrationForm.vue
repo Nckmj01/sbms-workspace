@@ -9,33 +9,57 @@
       <div class="form-grid">
         <div class="form-group">
           <label>Registration Number <span class="required">*</span></label>
-          <input v-model="formData.registration_number" type="text" placeholder="e.g., STR-2026-001" required />
+          <input 
+            v-model="formData.registration_number" 
+            type="text" 
+            placeholder="e.g., STR-2026-001" 
+            required 
+          />
         </div>
 
         <div class="form-group">
           <label>Full Name <span class="required">*</span></label>
-          <input v-model="formData.full_name" type="text" placeholder="First and Last Name" required />
+          <input 
+            v-model="formData.full_name" 
+            type="text" 
+            placeholder="First and Last Name" 
+            required 
+          />
         </div>
 
         <div class="form-group">
           <label>National ID Number <span class="required">*</span></label>
-          <input v-model="formData.national_identification_number" type="text" placeholder="e.g., ID-12345678" required />
+          <input 
+            v-model="formData.national_identification_number" 
+            type="text" 
+            placeholder="e.g., ID-12345678" 
+            required 
+          />
         </div>
 
         <div class="form-group">
           <label>Date of Birth <span class="required">*</span></label>
-          <input v-model="formData.date_of_birth" type="date" required />
+          <input 
+            v-model="formData.date_of_birth" 
+            type="date" 
+            required 
+          />
         </div>
 
         <div class="form-group">
           <label>Institution ID <span class="required">*</span></label>
-          <input v-model.number="formData.institution_id" type="number" placeholder="e.g., 101" required />
+          <input 
+            v-model.number="formData.institution_id" 
+            type="number" 
+            placeholder="e.g., 101" 
+            required 
+          />
         </div>
       </div>
 
       <div class="form-actions">
         <button type="submit" :disabled="isLoading" class="submit-btn primary-btn">
-          {{ isLoading ? 'Processing...' : 'Register Beneficiary' }}
+          {{ isLoading ? 'Processing Inference...' : 'Register Beneficiary' }}
         </button>
       </div>
     </form>
@@ -46,47 +70,82 @@
   </div>
 </template>
 
-<script>
+<script setup>
 import { reactive, ref } from 'vue'
 import { useApi } from '../composables/useApi'
+import { useToast } from '../composables/useToast'
 
-export default {
-  setup() {
-    const { registerBeneficiary } = useApi()
-    
-    const formData = reactive({
-      registration_number: '',
-      full_name: '',
-      national_identification_number: '',
-      date_of_birth: '',
-      institution_id: null
+const { registerBeneficiary } = useApi()
+const { addToast } = useToast()
+
+const formData = reactive({
+  registration_number: '',
+  full_name: '',
+  national_identification_number: '',
+  date_of_birth: '',
+  institution_id: 101
+})
+
+const responseMessage = ref('')
+const responseType = ref('')
+const isLoading = ref(false)
+
+const resetForm = () => {
+  formData.registration_number = ''
+  formData.full_name = ''
+  formData.national_identification_number = ''
+  formData.date_of_birth = ''
+  formData.institution_id = 101
+}
+
+const submitRegistration = async () => {
+  isLoading.value = true
+  responseMessage.value = ''
+  responseType.value = ''
+  
+  try {
+    const response = await registerBeneficiary({
+      registration_number: formData.registration_number.trim(),
+      full_name: formData.full_name.trim(),
+      national_identification_number: formData.national_identification_number.trim(),
+      date_of_birth: formData.date_of_birth,
+      institution_id: parseInt(formData.institution_id, 10)
     })
 
-    const responseMessage = ref('')
-    const responseType = ref('')
-    const isLoading = ref(false)
-
-    const submitRegistration = async () => {
-      isLoading.value = true
-      responseMessage.value = ''
-      
-      try {
-        const response = await registerBeneficiary(formData)
-        responseType.value = 'success'
-        responseMessage.value = `Success: System returned status '${response.data.status}'`
-        
-        Object.assign(formData, {
-          registration_number: '', full_name: '', national_identification_number: '', date_of_birth: '', institution_id: null
-        })
-      } catch (error) {
-        responseType.value = 'error'
-        responseMessage.value = `Error: ${error.response?.data?.message || 'Unauthorized or server error'}`
-      } finally {
-        isLoading.value = false
-      }
+    // HTTP 201: Clean Registration
+    if (response.status === 201) {
+      responseType.value = 'success'
+      responseMessage.value = response.data.message || 'Beneficiary registered successfully.'
+      addToast('Beneficiary registered successfully.', 'success')
+      resetForm()
+    } 
+    // HTTP 202: Flagged for Officer Review
+    else if (response.status === 202) {
+      responseType.value = 'warning'
+      const confidencePct = response.data.confidence ? (response.data.confidence * 100).toFixed(0) : '0'
+      responseMessage.value = `Flagged (${confidencePct}% Match): ${response.data.message}`
+      addToast('Record flagged for officer review in Duplicates Queue.', 'warning')
+      resetForm()
     }
+  } catch (error) {
+    const status = error.response?.status
+    const errorData = error.response?.data
 
-    return { formData, submitRegistration, responseMessage, responseType, isLoading }
+    // HTTP 409: Duplicate Rejected by ML Model
+    if (status === 409) {
+      responseType.value = 'error'
+      const confidencePct = errorData?.confidence ? (errorData.confidence * 100).toFixed(0) : '0'
+      responseMessage.value = `Duplicate Rejected (${confidencePct}% Confidence): Matches ${errorData?.matched_student}`
+      addToast('Exact duplicate detected. Registration denied.', 'error')
+    } 
+    // HTTP 400 or 500
+    else {
+      responseType.value = 'error'
+      responseMessage.value = errorData?.error || errorData?.message || 'Unauthorized or server error.'
+      addToast('Registration failed due to a server error.', 'error')
+    }
+  } finally {
+    isLoading.value = false
   }
 }
 </script>

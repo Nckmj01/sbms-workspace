@@ -19,6 +19,7 @@
     "express-oauth2-jwt-bearer": "^1.11.0",
     "fast-levenshtein": "^3.0.0",
     "jaro-winkler": "^0.2.8",
+    "multer": "^2.4.0",
     "pg": "^8.23.0"
   },
   "devDependencies": {

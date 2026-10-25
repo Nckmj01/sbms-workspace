@@ -2,18 +2,12 @@
   <!-- Loading State -->
   <div v-if="isLoading" class="loading-state">
     <div class="spinner"></div>
-    <p>Restoring session...</p>
+    <p>Loading...</p>
   </div>
 
   <div id="app-viewport" :class="{ 'dark-theme': isDarkMode }" v-else>
-
-    <!-- Floating Dashboard Window -->
     <div class="dashboard-window" v-if="isAuthenticated">
-
-      <!-- Collapsible Left Sidebar -->
       <aside :class="['sidebar', { 'collapsed': isCollapsed }]">
-
-        <!-- Sidebar Header / Brand + Collapse Toggle -->
         <div class="sidebar-header">
           <div class="nav-brand" v-if="!isCollapsed">
             <img :src="logoSrc" alt="SBMS Logo" class="brand-logo" />
@@ -118,16 +112,21 @@
       <p>Please log in with your administrative credentials.</p>
       <button @click="login" class="btn primary-btn">Administrator Login</button>
     </div>
+    <ToastNotification />
 
   </div>
 </template>
 
 <script>
+import ToastNotification from './components/ToastNotification.vue'
 import { ref } from 'vue'
 import { useAuth0 } from '@auth0/auth0-vue'
 import logoSrc from './assets/logo.png'
 
 export default {
+  components: {
+    ToastNotification
+  },
   setup() {
     const { loginWithRedirect, logout, isAuthenticated, isLoading, user } = useAuth0()
 
@@ -160,7 +159,6 @@ export default {
 </script>
 
 <style>
-/* Global Font Import & Base Reset */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 body {
@@ -181,7 +179,6 @@ body {
   scrollbar-color: #334155 #0f172a;
 }
 
-/* WebKit Scrollbars (Chrome, Edge, Safari) */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -274,6 +271,71 @@ body {
   background-color: #0f172a !important;
   color: #64748b !important;
   border-color: #1e293b !important;
+}
+
+/* Toast Notifications */
+#app-viewport.dark-theme .toast-card {
+  background-color: #121316 !important;
+  color: #f8fafc !important;
+  border-color: #27272a !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.7), 0 8px 10px -6px rgba(0, 0, 0, 0.5) !important;
+}
+
+#app-viewport.dark-theme .toast-title {
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .toast-message {
+  color: #a1a1aa !important;
+}
+
+#app-viewport.dark-theme .toast-close-btn {
+  color: #71717a !important;
+}
+
+#app-viewport.dark-theme .toast-close-btn:hover {
+  color: #f4f4f5 !important;
+  background-color: #27272a !important;
+}
+
+/* Guidelines Box (batch upload modal) */
+#app-viewport.dark-theme .guidelines-box {
+  background-color: rgba(16, 185, 129, 0.12) !important;
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+#app-viewport.dark-theme .guidelines-box h4 {
+  color: #34d399 !important;
+}
+
+#app-viewport.dark-theme .guidelines-box ul li {
+  color: #cbd5e1 !important;
+}
+
+#app-viewport.dark-theme .guidelines-box code {
+  background-color: rgba(16, 185, 129, 0.25) !important;
+  color: #a7f3d0 !important;
+  border: 1px solid rgba(16, 185, 129, 0.4) !important;
+}
+
+/* 3. Dark Mode File Dropzone */
+#app-viewport.dark-theme .file-drop-area {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+}
+
+#app-viewport.dark-theme .file-drop-area.has-file {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+  border-color: #10b981 !important;
+}
+
+#app-viewport.dark-theme .file-label {
+  color: #94a3b8 !important;
+}
+
+#app-viewport.dark-theme .file-icon,
+#app-viewport.dark-theme .file-name {
+  color: #34d399 !important;
 }
 
 /* Data Tables */
@@ -397,7 +459,8 @@ body {
 /* Ensure the main window ALWAYS keeps side-by-side flex layout */
 .dashboard-window {
   display: flex !important;
-  flex-direction: row !important; /* Forces sidebar left, content right */
+  flex-direction: row !important;
+  /* Forces sidebar left, content right */
   width: 100%;
   max-width: 1400px;
   height: 90vh;

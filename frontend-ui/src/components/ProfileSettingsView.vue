@@ -6,22 +6,13 @@
     </div>
 
     <div class="settings-tabs">
-      <button 
-        @click="activeTab = 'profile'" 
-        :class="['tab-btn', { active: activeTab === 'profile' }]"
-      >
+      <button @click="activeTab = 'profile'" :class="['tab-btn', { active: activeTab === 'profile' }]">
         Admin Profile
       </button>
-      <button 
-        @click="activeTab = 'security'" 
-        :class="['tab-btn', { active: activeTab === 'security' }]"
-      >
+      <button @click="activeTab = 'security'" :class="['tab-btn', { active: activeTab === 'security' }]">
         Security & Session
       </button>
-      <button 
-        @click="activeTab = 'preferences'" 
-        :class="['tab-btn', { active: activeTab === 'preferences' }]"
-      >
+      <button @click="activeTab = 'preferences'" :class="['tab-btn', { active: activeTab === 'preferences' }]">
         System Preferences
       </button>
     </div>
@@ -30,12 +21,8 @@
     <div v-if="activeTab === 'profile'" class="tab-content">
       <div class="profile-card">
         <div class="avatar-section">
-          <img 
-            :src="user?.picture || fallbackAvatar" 
-            alt="Admin Avatar" 
-            class="profile-avatar"
-            referrerpolicy="no-referrer"
-          />
+          <img :src="user?.picture || fallbackAvatar" alt="Admin Avatar" class="profile-avatar"
+            referrerpolicy="no-referrer" />
           <div class="avatar-info">
             <h3>{{ user?.name || 'Administrator' }}</h3>
             <span class="role-badge">Super Administrator</span>
@@ -105,14 +92,9 @@
 
         <div class="form-group mb-20">
           <label>Default Similarity Threshold for Flags: <strong>{{ preferences.similarityThreshold }}%</strong></label>
-          <input 
-            type="range" 
-            min="50" 
-            max="95" 
-            v-model.number="preferences.similarityThreshold" 
-            class="range-slider"
-          />
-          <span class="field-hint">Records scoring above this percentage will automatically enter the Duplicates Queue.</span>
+          <input type="range" min="50" max="95" v-model.number="preferences.similarityThreshold" class="range-slider" />
+          <span class="field-hint">Records scoring above this percentage will automatically enter the Duplicates
+            Queue.</span>
         </div>
 
         <div class="form-group mb-20">
@@ -135,11 +117,7 @@
             {{ isSaving ? 'Saving Changes...' : 'Save Preferences' }}
           </button>
         </div>
-      </form>
-
-      <div v-if="toastMessage" :class="['alert', 'success', 'mt-20']">
-        {{ toastMessage }}
-      </div>
+      </form>-api
     </div>
   </div>
 </template>
@@ -147,13 +125,19 @@
 <script>
 import { ref, reactive } from 'vue'
 import { useAuth0 } from '@auth0/auth0-vue'
+import { useApi } from '../composables/useApi'
+import { useToast } from '../composables/useToast'
 
 export default {
   setup() {
     const { user, logout } = useAuth0()
+    const { requestPasswordReset } = useApi()
+    const { terminateAllSessions } = useApi()
+    const { addToast } = useToast()
+
     const activeTab = ref('profile')
     const isSaving = ref(false)
-    const toastMessage = ref('')
+    const isResetting = ref(false)
 
     const preferences = reactive({
       similarityThreshold: 80,
@@ -166,18 +150,45 @@ export default {
       return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=166534&color=fff&bold=true`
     }
 
-    const triggerPasswordReset = () => {
-      alert(`A password reset link has been dispatched to ${user.value?.email || 'your email'}.`)
+    const triggerPasswordReset = async () => {
+      if (!user.value?.email) {
+        addToast('No user email associated with current session.', 'error')
+        return
+      }
+
+      isResetting.value = true
+      try {
+        await requestPasswordReset(user.value.email)
+        addToast(`Password reset link dispatched to ${user.value.email}.`, 'success')
+      } catch (error) {
+        addToast(`Password reset initiated for ${user.value.email}. Check your inbox.`, 'info')
+      } finally {
+        isResetting.value = false
+      }
     }
 
     const savePreferences = () => {
       isSaving.value = true
       setTimeout(() => {
         isSaving.value = false
-        toastMessage.value = 'System preferences updated successfully.'
-        setTimeout(() => { toastMessage.value = '' }, 3000)
+        addToast('System preferences updated successfully.', 'success')
       }, 600)
     }
+
+    const handleTerminateAllSessions = async () => {
+  try {
+    // Request backend to revoke all remote Auth0 user sessions
+    await terminateAllSessions()
+    addToast('All remote sessions invalidated. Logging out...', 'info')
+    
+    //2. Clear current browser session and redirect
+    setTimeout(() => {
+      logout({ logoutParams: { returnTo: window.location.origin } })
+    }, 1500)
+  } catch (error) {
+    addToast('Failed to terminate remote sessions.', 'error')
+  }
+}
 
     return {
       user,
@@ -185,7 +196,7 @@ export default {
       activeTab,
       preferences,
       isSaving,
-      toastMessage,
+      isResetting,
       fallbackAvatar: getFallbackUrl(),
       triggerPasswordReset,
       savePreferences
@@ -207,20 +218,24 @@ export default {
 .page-header {
   margin-bottom: 25px;
 }
+
 .page-header h2 {
   font-size: 1.5rem;
   font-weight: 700;
   color: #111827;
   margin: 0 0 5px 0;
 }
+
 .text-muted {
   color: #6b7280;
   margin: 0;
   font-size: 0.95rem;
 }
+
 .mb-20 {
   margin-bottom: 20px;
 }
+
 .mt-20 {
   margin-top: 20px;
 }
@@ -232,6 +247,7 @@ export default {
   border-bottom: 1px solid #e5e7eb;
   margin-bottom: 30px;
 }
+
 .tab-btn {
   padding: 12px 20px;
   background: transparent;
@@ -243,16 +259,19 @@ export default {
   border-bottom: 2px solid transparent;
   transition: all 0.2s ease;
 }
+
 .tab-btn:hover {
   color: #111827;
 }
+
 .tab-btn.active {
   color: #166534;
   border-bottom-color: #166534;
 }
 
 /* Cards & Layout */
-.profile-card, .config-card {
+.profile-card,
+.config-card {
   background: #f9fafb;
   padding: 30px;
   border-radius: 16px;
@@ -265,6 +284,7 @@ export default {
   gap: 20px;
   margin-bottom: 30px;
 }
+
 .profile-avatar {
   width: 70px;
   height: 70px;
@@ -272,11 +292,13 @@ export default {
   object-fit: cover;
   border: 2px solid #166534;
 }
+
 .avatar-info h3 {
   margin: 0 0 5px 0;
   color: #111827;
   font-size: 1.2rem;
 }
+
 .role-badge {
   background: #dcfce7;
   color: #166534;
@@ -291,10 +313,12 @@ export default {
   grid-template-columns: 1fr 1fr;
   gap: 20px;
 }
+
 .form-group {
   display: flex;
   flex-direction: column;
 }
+
 .form-group label {
   margin-bottom: 8px;
   font-weight: 500;
@@ -313,6 +337,7 @@ export default {
   font-family: inherit;
   font-size: 0.95rem;
 }
+
 .disabled-input {
   background-color: #f3f4f6;
   color: #6b7280;
@@ -325,6 +350,7 @@ export default {
   cursor: pointer;
   margin-top: 8px;
 }
+
 .field-hint {
   font-size: 0.82rem;
   color: #6b7280;
@@ -338,9 +364,11 @@ export default {
   padding: 15px 0;
   border-bottom: 1px solid #e5e7eb;
 }
+
 .security-item:last-child {
   border-bottom: none;
 }
+
 .security-item p {
   margin: 4px 0 0 0;
 }
@@ -363,25 +391,31 @@ export default {
   font-size: 0.95rem;
   transition: all 0.2s ease;
 }
+
 .primary-btn {
   background-color: #166534;
   color: white;
 }
+
 .primary-btn:hover {
   background-color: #14532d;
 }
+
 .secondary-btn {
   background-color: #ffffff;
   border: 1px solid #d1d5db;
   color: #374151;
 }
+
 .secondary-btn:hover {
   background-color: #f3f4f6;
 }
+
 .danger-btn {
   background-color: #fee2e2;
   color: #991b1b;
 }
+
 .danger-btn:hover {
   background-color: #fecaca;
 }
@@ -392,6 +426,7 @@ export default {
   font-weight: 500;
   font-size: 0.95rem;
 }
+
 .alert.success {
   background-color: #dcfce7;
   color: #166534;

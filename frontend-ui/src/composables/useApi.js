@@ -1,28 +1,95 @@
 import axios from 'axios'
 import { useAuth0 } from '@auth0/auth0-vue'
 
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000'
+
 export function useApi() {
-    const { getAccessTokenSilently } = useAuth0()
+  const { getAccessTokenSilently } = useAuth0()
 
-    const registerBeneficiary = async (payload) => {
-        const token = await getAccessTokenSilently()
-
-        return axios.post('http://localhost:3000/api/beneficiaries/register', payload, {
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
-        })
+  const createClient = async () => {
+    let token = ''
+    try {
+      token = await getAccessTokenSilently()
+    } catch (e) {
+      console.warn('Auth0 token retrieval failed:', e)
     }
 
-    const submitFeedback = async (payload) => {
-        const token = await getAccessTokenSilently()
+    return axios.create({
+      baseURL: API_BASE_URL,
+      headers: {
+        'Authorization': token ? `Bearer ${token}` : '',
+        'Content-Type': 'application/json'
+      }
+    })
+  }
 
-        return axios.post('http://localhost:3000/api/ml/feedback', payload, {
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
-        })
-    }
+  // Dashboard Metrics
+  const getDashboardMetrics = async () => {
+    const client = await createClient()
+    return client.get('/api/dashboard/metrics')
+  }
 
-    return { registerBeneficiary, submitFeedback }
+  // Beneficiaries (Registration & Listing)
+  const registerBeneficiary = async (payload) => {
+    const client = await createClient()
+    return client.post('/api/beneficiaries', payload)
+  }
+
+  const getBeneficiaries = async () => {
+    const client = await createClient()
+    return client.get('/api/beneficiaries')
+  }
+
+  const deleteBeneficiary = async (id) => {
+    const client = await createClient()
+    return client.delete(`/api/beneficiaries/${id}`)
+  }
+
+  // Duplicate Queue & Batch Processing (Mounted under /api/ml)
+  const getDuplicates = async (threshold = 'all') => {
+    const client = await createClient()
+    return client.get(`/api/ml/duplicates?threshold=${threshold}`)
+  }
+
+  const resolveDuplicate = async (flagId, action, targetRecordId) => {
+    const client = await createClient()
+    return client.post(`/api/ml/duplicates/${flagId}/resolve`, { action, targetRecordId })
+  }
+
+  const uploadBatchScan = async (formData) => {
+    const client = await createClient()
+    return client.post('/api/ml/batch-scan', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  }
+
+  // Model Evaluation & Audit Stream
+  const getLatestModelMetrics = async () => {
+    const client = await createClient()
+    return client.get('/api/reports/model-metrics')
+  }
+
+  const getAuditLogs = async () => {
+    const client = await createClient()
+    return client.get('/api/reports/audit-stream')
+  }
+
+  // Terminate All Sessions
+  const terminateAllSessions = async () => {
+    const client = await createClient()
+    return client.post('/api/auth/terminate-all-sessions')
+  }
+
+  return {
+    getDashboardMetrics,
+    registerBeneficiary,
+    getBeneficiaries,
+    deleteBeneficiary,
+    getDuplicates,
+    resolveDuplicate,
+    uploadBatchScan,
+    getLatestModelMetrics,
+    getAuditLogs,
+    terminateAllSessions
+  }
 }
