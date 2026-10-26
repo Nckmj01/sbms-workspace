@@ -74,12 +74,6 @@ export function useApi() {
     return client.get('/api/reports/audit-stream')
   }
 
-  // Terminate All Sessions
-  const terminateAllSessions = async () => {
-    const client = await createClient()
-    return client.post('/api/auth/terminate-all-sessions')
-  }
-
   return {
     getDashboardMetrics,
     registerBeneficiary,
@@ -89,7 +83,6 @@ export function useApi() {
     resolveDuplicate,
     uploadBatchScan,
     getLatestModelMetrics,
-    getAuditLogs,
-    terminateAllSessions
+    getAuditLogs
   }
 }
