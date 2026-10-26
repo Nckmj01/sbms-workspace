@@ -83,9 +83,9 @@
       </aside>
 
       <!-- Main Workspace -->
-      <main class="main-content">
-        <header class="content-header">
-          <!-- Empty header space (Search bar removed for context-specific view search) -->
+      <!-- --><main class="main-content">
+        <!-- <header class="content-header">
+           Empty header space (Search bar removed for context-specific view search) 
           <div class="header-spacer"></div>
 
           <div class="header-actions" v-if="user">
@@ -94,7 +94,7 @@
             </button>
           </div>
         </header>
-
+        -->
         <!-- Dynamic Page View -->
         <div class="router-view-container">
           <router-view />
@@ -963,43 +963,8 @@ body {
   overflow-y: auto;
 }
 
-.content-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 20px 40px;
-}
-
-.header-spacer {
-  flex: 1;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.icon-btn {
-  background: white;
-  border: 1px solid #e5e7eb;
-  border-radius: 50%;
-  width: 40px;
-  height: 40px;
-  cursor: pointer;
-  color: #4b5563;
-  transition: all 0.2s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.icon-btn:hover {
-  border-color: #166534;
-  color: #166534;
-}
-
 .router-view-container {
+  margin-top: 70px;
   padding: 0 40px 40px 40px;
 }
 

@@ -4,7 +4,6 @@ import RegistrationForm from '../components/RegistrationForm.vue'
 import DuplicatesQueue from '../components/DuplicatesQueue.vue'
 import ReportsView from '../components/ReportsView.vue'
 import ProfileSettingsView from '../components/ProfileSettingsView.vue'
-import { authGuard } from '@auth0/auth0-vue'
 
 const routes = [
   { path: '/', name: 'Home', component: AdminDashboard },
@@ -18,6 +17,5 @@ const router = createRouter({
   history: createWebHistory(),
   routes
 })
-router.beforeEach(authGuard)
 
 export default router

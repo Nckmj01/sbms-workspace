@@ -175,21 +175,6 @@ export default {
       }, 600)
     }
 
-    const handleTerminateAllSessions = async () => {
-  try {
-    // Request backend to revoke all remote Auth0 user sessions
-    await terminateAllSessions()
-    addToast('All remote sessions invalidated. Logging out...', 'info')
-    
-    //2. Clear current browser session and redirect
-    setTimeout(() => {
-      logout({ logoutParams: { returnTo: window.location.origin } })
-    }, 1500)
-  } catch (error) {
-    addToast('Failed to terminate remote sessions.', 'error')
-  }
-}
-
     return {
       user,
       logout,
