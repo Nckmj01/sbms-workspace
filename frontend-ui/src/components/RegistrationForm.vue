@@ -4,56 +4,48 @@
       <h2 class="form-title">Register New Beneficiary</h2>
       <p class="form-subtitle">Enter the beneficiary details to add them to the system database.</p>
     </div>
-    
+
     <form @submit.prevent="submitRegistration" class="registration-form">
       <div class="form-grid">
         <div class="form-group">
           <label>Registration Number <span class="required">*</span></label>
-          <input 
-            v-model="formData.registration_number" 
-            type="text" 
-            placeholder="e.g., STR-2026-001" 
-            required 
-          />
+          <input v-model="formData.registration_number" type="text" placeholder="e.g., STR-2026-001" required />
         </div>
 
         <div class="form-group">
           <label>Full Name <span class="required">*</span></label>
-          <input 
-            v-model="formData.full_name" 
-            type="text" 
-            placeholder="First and Last Name" 
-            required 
-          />
+          <input v-model="formData.full_name" type="text" placeholder="First and Last Name" required />
         </div>
 
         <div class="form-group">
           <label>National ID Number <span class="required">*</span></label>
-          <input 
-            v-model="formData.national_identification_number" 
-            type="text" 
-            placeholder="e.g., ID-12345678" 
-            required 
-          />
+          <input v-model="formData.national_identification_number" type="text" placeholder="e.g., ID-12345678"
+            required />
         </div>
 
         <div class="form-group">
           <label>Date of Birth <span class="required">*</span></label>
-          <input 
-            v-model="formData.date_of_birth" 
-            type="date" 
-            required 
-          />
+          <input v-model="formData.date_of_birth" type="date" required />
         </div>
 
         <div class="form-group">
-          <label>Institution ID <span class="required">*</span></label>
-          <input 
-            v-model.number="formData.institution_id" 
-            type="number" 
-            placeholder="e.g., 101" 
-            required 
-          />
+          <label>Institution <span class="required">*</span></label>
+          <select v-model.number="formData.institution_id" @change="onInstitutionChange" required>
+            <option disabled value="">Select Institution</option>
+            <option v-for="inst in institutions" :key="inst.id" :value="inst.id">
+              {{ inst.name }} ({{ inst.code }})
+            </option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Geographical Location <span class="required">*</span></label>
+          <select v-model.number="formData.location_id" disabled required>
+            <option disabled value="">Select Location (County / Ward)</option>
+            <option v-for="loc in locations" :key="loc.id" :value="loc.id">
+              {{ loc.county }} - {{ loc.sub_county }} ({{ loc.ward }})
+            </option>
+          </select>
         </div>
       </div>
 
@@ -71,45 +63,73 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useToast } from '../composables/useToast'
 
-const { registerBeneficiary } = useApi()
+const { registerBeneficiary, getInstitutions, getLocations } = useApi()
 const { addToast } = useToast()
+
+const institutions = ref([])
+const locations = ref([])
 
 const formData = reactive({
   registration_number: '',
   full_name: '',
   national_identification_number: '',
   date_of_birth: '',
-  institution_id: 101
+  institution_id: '',
+  location_id: ''
 })
 
 const responseMessage = ref('')
 const responseType = ref('')
 const isLoading = ref(false)
 
+// Fetch dropdown data on mount
+onMounted(async () => {
+  try {
+    const [instRes, locRes] = await Promise.all([
+      getInstitutions(),
+      getLocations()
+    ])
+    institutions.value = instRes.data.data || []
+    locations.value = locRes.data.data || []
+  } catch (error) {
+    console.error('Failed to load form options:', error)
+    addToast('Could not load institutions or locations.', 'error')
+  }
+})
+
+const onInstitutionChange = () => {
+  const selected = institutions.value.find(inst => inst.id === formData.institution_id)
+  if (selected && selected.location_id) {
+    formData.location_id = selected.location_id
+  }
+}
+
 const resetForm = () => {
   formData.registration_number = ''
   formData.full_name = ''
   formData.national_identification_number = ''
   formData.date_of_birth = ''
-  formData.institution_id = 101
+  formData.institution_id = ''
+  formData.location_id = ''
 }
 
 const submitRegistration = async () => {
   isLoading.value = true
   responseMessage.value = ''
   responseType.value = ''
-  
+
   try {
     const response = await registerBeneficiary({
       registration_number: formData.registration_number.trim(),
       full_name: formData.full_name.trim(),
       national_identification_number: formData.national_identification_number.trim(),
       date_of_birth: formData.date_of_birth,
-      institution_id: parseInt(formData.institution_id, 10)
+      institution_id: parseInt(formData.institution_id, 10),
+      location_id: parseInt(formData.location_id, 10)
     })
 
     // HTTP 201: Clean Registration
@@ -118,7 +138,7 @@ const submitRegistration = async () => {
       responseMessage.value = response.data.message || 'Beneficiary registered successfully.'
       addToast('Beneficiary registered successfully.', 'success')
       resetForm()
-    } 
+    }
     // HTTP 202: Flagged for Officer Review
     else if (response.status === 202) {
       responseType.value = 'warning'
@@ -137,7 +157,7 @@ const submitRegistration = async () => {
       const confidencePct = errorData?.confidence ? (errorData.confidence * 100).toFixed(0) : '0'
       responseMessage.value = `Duplicate Rejected (${confidencePct}% Confidence): Matches ${errorData?.matched_student}`
       addToast('Exact duplicate detected. Registration denied.', 'error')
-    } 
+    }
     // HTTP 400 or 500
     else {
       responseType.value = 'error'
@@ -206,7 +226,8 @@ const submitRegistration = async () => {
   margin-left: 4px;
 }
 
-.form-group input {
+.form-group input,
+.form-group select {
   width: 100%;
   padding: 12px 16px;
   box-sizing: border-box;
@@ -219,7 +240,8 @@ const submitRegistration = async () => {
   transition: all 0.2s ease;
 }
 
-.form-group input:focus {
+.form-group input:focus,
+.form-group select:focus {
   outline: none;
   border-color: #166534;
   background-color: #ffffff;
@@ -262,15 +284,15 @@ const submitRegistration = async () => {
   font-size: 0.95rem;
 }
 
-.success { 
-  background-color: #dcfce7; 
-  color: #166534; 
-  border: 1px solid #bbf7d0; 
+.success {
+  background-color: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
 }
 
-.error { 
-  background-color: #fee2e2; 
-  color: #991b1b; 
-  border: 1px solid #fecaca; 
+.error {
+  background-color: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
 }
 </style>

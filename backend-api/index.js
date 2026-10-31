@@ -23,6 +23,7 @@ const registerRoutes = require('./register');
 const feedbackRoutes = require('./feedback');
 const institutionsRoutes = require('./institutions'); 
 const locationsRoutes = require('./locations');
+const assistanceRoutes = require('./assistance');
 
 // Mount Protected API Routes
 app.use('/api/beneficiaries', checkJwt, registerRoutes);
@@ -30,6 +31,7 @@ app.use('/api/ml', checkJwt, feedbackRoutes);
 app.use('/api/reports', checkJwt, reportsRouter);
 app.use('/api/institutions', checkJwt, institutionsRoutes);
 app.use('/api/locations', checkJwt, locationsRoutes);
+app.use('/api/beneficiaries', checkJwt, assistanceRoutes);
 
 // Dashboard Summary Metrics Endpoint
 // GET /api/dashboard/metrics in backend-api/index.js
@@ -37,16 +39,19 @@ app.get('/api/dashboard/metrics', checkJwt, async (req, res) => {
   try {
     const totalBeneficiaries = await prisma.beneficiary.count();
 
-    // Count real pending flags in PostgreSQL
     const pendingFlags = await prisma.duplicateFlag.count({
       where: { status: 'Pending' }
+    });
+
+    const activeInstitutions = await prisma.institution.count({
+      where: { status: 'Active' }
     });
 
     res.json({
       totalBeneficiaries,
       pendingFlags,
-      activeInstitutions: 6,
-      institutionsAddedThisMonth: 2
+      activeInstitutions,
+      institutionsAddedThisMonth: activeInstitutions
     });
   } catch (error) {
     console.error("Dashboard metrics error:", error);
@@ -57,12 +62,21 @@ app.get('/api/dashboard/metrics', checkJwt, async (req, res) => {
 // Audit Stream Log Endpoint
 app.get('/api/reports/audit-stream', checkJwt, async (req, res) => {
   try {
-    res.json([
-      { id: 1, timestamp: new Date().toISOString(), user: 'Admin_Eunice', action: 'Merged Record BEN-1092 with BEN-5081' },
-      { id: 2, timestamp: new Date(Date.now() - 3600000).toISOString(), user: 'Admin_Eunice', action: 'Completed automated batch similarity scan' },
-      { id: 3, timestamp: new Date(Date.now() - 86400000).toISOString(), user: 'Admin_Super', action: 'Administrator login session initialized' }
-    ]);
+    const logs = await prisma.auditLog.findMany({
+      orderBy: { timestamp: 'desc' },
+      take: 20
+    });
+    
+    const formattedLogs = logs.map(log => ({
+      id: log.id,
+      timestamp: log.timestamp.toISOString(),
+      user: log.user_id,
+      action: `${log.action} on record reference: ${log.record_reference}`
+    }));
+
+    res.json(formattedLogs);
   } catch (error) {
+    console.error("Audit stream error:", error);
     res.status(500).json({ error: error.message });
   }
 });

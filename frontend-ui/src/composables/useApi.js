@@ -9,7 +9,11 @@ export function useApi() {
   const createClient = async () => {
     let token = ''
     try {
-      token = await getAccessTokenSilently()
+      token = await getAccessTokenSilently({
+        authorizationParams: {
+          audience: 'http://localhost:3000'
+        }
+      })
     } catch (e) {
       console.warn('Auth0 token retrieval failed:', e)
     }
@@ -74,6 +78,16 @@ export function useApi() {
     return client.get('/api/reports/audit-stream')
   }
 
+  const getInstitutions = async () => {
+    const client = await createClient()
+    return client.get('/api/institutions')
+  }
+
+  const getLocations = async () => {
+    const client = await createClient()
+    return client.get('/api/locations')
+  }
+
   return {
     getDashboardMetrics,
     registerBeneficiary,
@@ -83,6 +97,8 @@ export function useApi() {
     resolveDuplicate,
     uploadBatchScan,
     getLatestModelMetrics,
-    getAuditLogs
+    getAuditLogs,
+    getInstitutions,
+    getLocations
   }
 }
