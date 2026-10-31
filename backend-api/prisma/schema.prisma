@@ -7,26 +7,95 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Institution {
-  id            Int           @id @default(autoincrement())
-  name          String
-  code          String        @unique
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+model Location {
+  id          Int      @id @default(autoincrement())
+  county      String
+  sub_county  String
+  ward        String
+  community   String?
+  coordinates String?
+
   beneficiaries Beneficiary[]
+  institutions  Institution[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Institution {
+  id            Int       @id @default(autoincrement())
+  name          String
+  code          String    @unique
+  type          String?   // University, Secondary School, etc.
+  location_id   Int?
+  location      Location? @relation(fields: [location_id], references: [id])
+  contact_email String?
+  contact_phone String?
+  status        String    @default("Active")
+
+  beneficiaries Beneficiary[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 }
 
 model Beneficiary {
-  id                             String      @id @default(uuid())
-  registration_number            String      @unique
+  id                             String    @id @default(uuid())
+  registration_number            String    @unique
   full_name                      String
   national_identification_number String?
   date_of_birth                  DateTime?
+  category                       String    @default("Student")
+  status                         String    @default("Active")
+  
   institution_id                 Int
   institution                    Institution @relation(fields: [institution_id], references: [id])
 
-  createdAt                      DateTime    @default(now())
-  updatedAt                      DateTime    @updatedAt
+  location_id                    Int?
+  location                       Location?   @relation(fields: [location_id], references: [id])
+
+  priorities                     BeneficiaryPriority[]
+  assistance_records             AssistanceRecord[]
+  communication_preference       CommunicationPreference?
+
+  createdAt                      DateTime  @default(now())
+  updatedAt                      DateTime  @updatedAt
+}
+
+model BeneficiaryPriority {
+  id                Int      @id @default(autoincrement())
+  beneficiary_id    String
+  beneficiary       Beneficiary @relation(fields: [beneficiary_id], references: [id], onDelete: Cascade)
+  priority_category String   // High, Medium, Low
+  justification     String?
+  review_date       DateTime?
+  createdAt         DateTime @default(now())
+}
+
+model AssistanceRecord {
+  id                  String   @id @default(uuid())
+  beneficiary_id      String
+  beneficiary         Beneficiary @relation(fields: [beneficiary_id], references: [id], onDelete: Cascade)
+  assistance_type     String   // Financial, Food, Medical, etc.
+  description         String?
+  responsible_officer String
+  status              String   @default("Pending")
+  date_provided       DateTime @default(now())
+}
+
+model CommunicationPreference {
+  id                 String   @id @default(uuid())
+  beneficiary_id     String   @unique
+  beneficiary        Beneficiary @relation(fields: [beneficiary_id], references: [id], onDelete: Cascade)
+  permitted_channels String   @default("SMS")
+  consent_status     Boolean  @default(true)
+  updated_at         DateTime @updatedAt
+}
+
+model AuditLog {
+  id               Int      @id @default(autoincrement())
+  user_id          String
+  action           String   // CREATE, UPDATE, DELETE, MERGE
+  record_reference String
+  timestamp        DateTime @default(now())
 }
 
 model ActiveLearningFeedback {
