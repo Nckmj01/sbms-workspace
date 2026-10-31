@@ -1,110 +1,100 @@
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { PrismaClient } = require('@prisma/client')
+const prisma = new PrismaClient()
 
-async function main() {
-  console.log("Seeding database...");
+async function seedDatabase() {
+  try {
+    console.log('Clearing existing database records...')
+    // Delete in order of dependency (child tables first)
+    await prisma.assistanceRecord.deleteMany()
+    await prisma.beneficiaryPriority.deleteMany()
+    await prisma.communicationPreference.deleteMany()
+    await prisma.beneficiary.deleteMany()
+    await prisma.duplicateFlag.deleteMany()
+    await prisma.activeLearningFeedback.deleteMany()
+    await prisma.institution.deleteMany()
+    await prisma.location.deleteMany()
+    console.log('Database cleared successfully.')
 
-  // 1. Seed Institutions FIRST (Required for Beneficiary Foreign Key constraints)
-  const institutions = [
-    { id: 101, name: 'Strathmore University', code: 'SU-001' },
-    { id: 102, name: 'University of Nairobi', code: 'UON-002' },
-    { id: 103, name: 'Kenyatta University', code: 'KU-003' },
-    { id: 104, name: 'Moi University', code: 'MU-004' },
-    { id: 105, name: 'Jomo Kenyatta University', code: 'JKUAT-005' },
-    { id: 106, name: 'Egerton University', code: 'EU-006' }
-  ];
+    console.log('Seeding locations...')
+    const locations = await Promise.all([
+      prisma.location.create({ data: { county: 'Nairobi', sub_county: 'Westlands', ward: 'Parklands', community: 'Avenue Park' } }),
+      prisma.location.create({ data: { county: 'Nairobi', sub_county: 'Langata', ward: 'Karen', community: 'Langata South' } }),
+      prisma.location.create({ data: { county: 'Nairobi', sub_county: 'Dagoretti North', ward: 'Kilimani', community: 'Valley Road' } }),
+      prisma.location.create({ data: { county: 'Mombasa', sub_county: 'Mvita', ward: 'Tononoka', community: 'Old Town' } }),
+      prisma.location.create({ data: { county: 'Uasin Gishu', sub_county: 'Eldoret East', ward: 'Kapsaret', community: 'University Ward' } })
+    ])
 
-  for (const inst of institutions) {
-    await prisma.institution.upsert({
-      where: { id: inst.id },
-      update: {},
-      create: inst
-    });
+    console.log('Seeding 10 institutions...')
+    const institutionsData = [
+      { name: 'Strathmore University', code: 'STR-01', type: 'University', location_id: locations[2].id, email: 'info@strathmore.edu' },
+      { name: 'University of Nairobi', code: 'UON-02', type: 'University', location_id: locations[0].id, email: 'info@uonbi.ac.ke' },
+      { name: 'Daystar University', code: 'DAY-03', type: 'University', location_id: locations[1].id, email: 'info@daystar.ac.ke' },
+      { name: 'United States International University', code: 'USIU-04', type: 'University', location_id: locations[1].id, email: 'info@usiu.ac.ke' },
+      { name: 'Kenyatta University', code: 'KU-05', type: 'University', location_id: locations[0].id, email: 'info@ku.ac.ke' },
+      { name: 'Technical University of Kenya', code: 'TUK-06', type: 'Technical College', location_id: locations[0].id, email: 'info@tukenya.ac.ke' },
+      { name: 'Riara University', code: 'RUA-07', type: 'University', location_id: locations[2].id, email: 'info@riarauniversity.ac.ke' },
+      { name: 'Mount Kenya University', code: 'MKU-08', type: 'University', location_id: locations[4].id, email: 'info@mku.ac.ke' },
+      { name: 'Pwani University', code: 'PWU-09', type: 'University', location_id: locations[3].id, email: 'info@pwani.ac.ke' },
+      { name: 'Zetech University', code: 'ZET-10', type: 'University', location_id: locations[0].id, email: 'info@zetech.ac.ke' }
+    ]
+
+    const createdInstitutions = []
+    for (const inst of institutionsData) {
+      const created = await prisma.institution.create({
+        data: {
+          name: inst.name,
+          code: inst.code,
+          type: inst.type,
+          location_id: inst.location_id,
+          contact_email: inst.email,
+          contact_phone: '+254712345678',
+          status: 'Active'
+        }
+      })
+      createdInstitutions.push(created)
+    }
+
+    console.log('Seeding sample beneficiaries...')
+    const beneficiariesData = [
+      { reg: 'STR-2026-001', name: 'Nicole Agufana', dob: '2005-06-27', inst: createdInstitutions[0].id, loc: locations[2].id },
+      { reg: 'UON-2026-042', name: 'Brian Omondi', dob: '2004-03-15', inst: createdInstitutions[1].id, loc: locations[0].id },
+      { reg: 'DAY-2026-103', name: 'Eunice Wanjiku', dob: '2005-11-20', inst: createdInstitutions[2].id, loc: locations[1].id },
+      { reg: 'USIU-2026-088', name: 'Kevin Kiprono', dob: '2003-08-10', inst: createdInstitutions[3].id, loc: locations[1].id },
+      { reg: 'KU-2026-551', name: 'Amina Mohamed', dob: '2005-01-05', inst: createdInstitutions[4].id, loc: locations[0].id }
+    ]
+
+    for (const ben of beneficiariesData) {
+      await prisma.beneficiary.create({
+        data: {
+          registration_number: ben.reg,
+          full_name: ben.name,
+          national_identification_number: `ID-${Math.floor(10000000 + Math.random() * 90000000)}`,
+          date_of_birth: new Date(ben.dob),
+          category: 'Student',
+          status: 'Active',
+          institution_id: ben.inst,
+          location_id: ben.loc,
+          communication_preference: {
+            create: { permitted_channels: 'SMS', consent_status: true }
+          },
+          assistance_records: {
+            create: {
+              assistance_type: 'Financial',
+              description: 'Initial semester allocation',
+              responsible_officer: 'System_Admin',
+              status: 'Completed'
+            }
+          }
+        }
+      })
+    }
+
+    console.log('Database successfully cleared and re-seeded with 10 institutions and sample beneficiaries.')
+  } catch (error) {
+    console.error('Error seeding database:', error)
+  } finally {
+    await prisma.$disconnect()
   }
-  console.log('Institutions seeded successfully.');
-
-  // 2. Seed Beneficiaries
-  const student1 = await prisma.beneficiary.create({
-    data: {
-      registration_number: "STR-2026-001",
-      full_name: "John Doe",
-      national_identification_number: "ID-98765432",
-      date_of_birth: new Date("2000-05-15"),
-      institution_id: 101
-    }
-  });
-
-  const student2 = await prisma.beneficiary.create({
-    data: {
-      registration_number: "STR-2026-002",
-      full_name: "Jane Smith",
-      national_identification_number: "ID-12345678",
-      date_of_birth: new Date("2001-08-22"),
-      institution_id: 101
-    }
-  });
-
-  console.log('Beneficiaries seeded successfully.');
-
-  // 3. Inject dummy Active Learning feedback record
-  await prisma.activeLearningFeedback.create({
-    data: {
-      record_1: student1.id,
-      record_2: student2.id,
-      name_jaro_winkler: 0.45,
-      national_id_levenshtein: 0.12,
-      human_label: 0
-    }
-  });
-
-  // 4. Seed initial Pending Duplicate Flags for testing MOD-02 & MOD-04
-  const sampleFlags = [
-    {
-      flagId: 'FLG-1001',
-      existingRecordId: student1.id,
-      existingRecordName: 'John Doe',
-      existingDob: '2000-05-15',
-      existingRegNo: 'STR-2026-001',
-      newRecordId: 'TEMP-5081',
-      newRecordName: 'John Doeh',
-      newDob: '2000-05-15',
-      newRegNo: 'STR-2026-001',
-      score: 94.0,
-      status: 'Pending',
-      mismatchField: 'Name spelling variation'
-    },
-    {
-      flagId: 'FLG-1002',
-      existingRecordId: student2.id,
-      existingRecordName: 'Jane Smith',
-      existingDob: '2001-08-22',
-      existingRegNo: 'STR-2026-002',
-      newRecordId: 'TEMP-5082',
-      newRecordName: 'Smith Jane',
-      newDob: '2001-08-22',
-      newRegNo: 'STR-2026-099',
-      score: 88.5,
-      status: 'Pending',
-      mismatchField: 'Inverted first & last name'
-    }
-  ];
-
-  for (const flag of sampleFlags) {
-    await prisma.duplicateFlag.upsert({
-      where: { flagId: flag.flagId },
-      update: {},
-      create: flag
-    });
-  }
-
-  console.log('Duplicate flags seeded successfully.');
 }
 
-main()
-  .catch((e) => {
-    console.error('Seeding error:', e);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+seedDatabase()
