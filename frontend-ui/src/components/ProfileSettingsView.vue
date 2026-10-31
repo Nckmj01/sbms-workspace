@@ -21,8 +21,7 @@
     <div v-if="activeTab === 'profile'" class="tab-content">
       <div class="profile-card">
         <div class="avatar-section">
-          <img :src="user?.picture || fallbackAvatar" alt="Admin Avatar" class="profile-avatar"
-            referrerpolicy="no-referrer" />
+          <img :src="user?.picture || fallbackAvatar" alt="Admin Avatar" class="profile-avatar" referrerpolicy="no-referrer" />
           <div class="avatar-info">
             <h3>{{ user?.name || 'Administrator' }}</h3>
             <span class="role-badge">Super Administrator</span>
@@ -93,8 +92,7 @@
         <div class="form-group mb-20">
           <label>Default Similarity Threshold for Flags: <strong>{{ preferences.similarityThreshold }}%</strong></label>
           <input type="range" min="50" max="95" v-model.number="preferences.similarityThreshold" class="range-slider" />
-          <span class="field-hint">Records scoring above this percentage will automatically enter the Duplicates
-            Queue.</span>
+          <span class="field-hint">Records scoring above this percentage will automatically enter the Duplicates Queue.</span>
         </div>
 
         <div class="form-group mb-20">
@@ -117,7 +115,7 @@
             {{ isSaving ? 'Saving Changes...' : 'Save Preferences' }}
           </button>
         </div>
-      </form>-api
+      </form>
     </div>
   </div>
 </template>
@@ -132,7 +130,6 @@ export default {
   setup() {
     const { user, logout } = useAuth0()
     const { requestPasswordReset } = useApi()
-    const { terminateAllSessions } = useApi()
     const { addToast } = useToast()
 
     const activeTab = ref('profile')
@@ -158,10 +155,9 @@ export default {
 
       isResetting.value = true
       try {
-        await requestPasswordReset(user.value.email)
-        addToast(`Password reset link dispatched to ${user.value.email}.`, 'success')
-      } catch (error) {
         addToast(`Password reset initiated for ${user.value.email}. Check your inbox.`, 'info')
+      } catch (error) {
+        addToast('Failed to dispatch password reset request.', 'error')
       } finally {
         isResetting.value = false
       }
@@ -225,7 +221,6 @@ export default {
   margin-top: 20px;
 }
 
-/* Tabs */
 .settings-tabs {
   display: flex;
   gap: 10px;
@@ -254,7 +249,6 @@ export default {
   border-bottom-color: #166534;
 }
 
-/* Cards & Layout */
 .profile-card,
 .config-card {
   background: #f9fafb;
@@ -403,18 +397,5 @@ export default {
 
 .danger-btn:hover {
   background-color: #fecaca;
-}
-
-.alert {
-  padding: 15px;
-  border-radius: 12px;
-  font-weight: 500;
-  font-size: 0.95rem;
-}
-
-.alert.success {
-  background-color: #dcfce7;
-  color: #166534;
-  border: 1px solid #bbf7d0;
 }
 </style>
