@@ -88,6 +88,25 @@ export function useApi() {
     return client.get('/api/locations')
   }
 
+  const getBeneficiariesDirectory = async (filters = {}) => {
+    const client = await createClient()
+    const queryParams = new URLSearchParams()
+    if (filters.search) queryParams.append('search', filters.search)
+    if (filters.status) queryParams.append('status', filters.status)
+    if (filters.institution_id) queryParams.append('institution_id', filters.institution_id)
+    return client.get(`/api/beneficiaries/directory?${queryParams.toString()}`)
+  }
+
+  const getBeneficiaryById = async (id) => {
+    const client = await createClient()
+    return client.get(`/api/beneficiaries/${id}`)
+  }
+
+  const updateBeneficiary = async (id, payload) => {
+    const client = await createClient()
+    return client.put(`/api/beneficiaries/${id}`, payload)
+  }
+
   return {
     getDashboardMetrics,
     registerBeneficiary,
@@ -99,6 +118,9 @@ export function useApi() {
     getLatestModelMetrics,
     getAuditLogs,
     getInstitutions,
-    getLocations
+    getLocations,
+    getBeneficiariesDirectory,
+    getBeneficiaryById,
+    updateBeneficiary
   }
 }

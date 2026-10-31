@@ -2,9 +2,10 @@ const express = require('express');
 const router = express.Router();
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const auditLogMiddleware = require('../middleware/audit');
 
 // POST /api/institutions - Register an institution
-router.post('/', async (req, res) => {
+router.post('/', auditLogMiddleware('CREATE_INSTITUTION'), async (req, res) => {
   try {
     const { name, code, type, location_id, contact_email, contact_phone } = req.body;
     
