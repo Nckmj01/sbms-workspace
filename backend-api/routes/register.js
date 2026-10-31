@@ -1,9 +1,16 @@
+const { auth } = require('express-oauth2-jwt-bearer');
+const auditLogMiddleware = require('../middleware/audit');
 const express = require('express');
 const { PrismaClient } = require('@prisma/client');
 const jaroWinkler = require('jaro-winkler');
 const levenshtein = require('fast-levenshtein');
 const router = express.Router();
 const prisma = new PrismaClient();
+
+const checkJwt = auth({
+  audience: process.env.AUTH0_AUDIENCE || 'http://localhost:3000',
+  issuerBaseURL: process.env.AUTH0_ISSUER_BASE_URL || 'https://dev-pontlaifk12m6bqz.us.auth0.com'
+});
 
 const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000/predict';
 
@@ -142,6 +149,81 @@ router.delete('/:id', async (req, res) => {
     res.json({ success: true, message: `Beneficiary ${id} deleted permanently.` });
   } catch (error) {
     res.status(500).json({ error: "Failed to delete beneficiary." });
+  }
+});
+
+// GET /api/beneficiaries/directory - Multi-parameter search and filtering
+router.get('/directory', checkJwt, async (req, res) => {
+  try {
+    const { search, institution_id, status } = req.query;
+    const where = {};
+
+    if (search) {
+      where.OR = [
+        { full_name: { contains: search, mode: 'insensitive' } },
+        { registration_number: { contains: search, mode: 'insensitive' } },
+        { national_identification_number: { contains: search, mode: 'insensitive' } }
+      ];
+    }
+    if (institution_id) where.institution_id = parseInt(institution_id, 10);
+    if (status) where.status = status;
+
+    const beneficiaries = await prisma.beneficiary.findMany({
+      where,
+      include: { 
+        institution: { include: { location: true } } 
+      },
+      orderBy: { id: 'desc' } // Safe fallback if createdAt vs created_at differs
+    });
+
+    res.json({ success: true, data: beneficiaries });
+  } catch (error) {
+    console.error('Directory fetch error:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// GET /api/beneficiaries/:id - Retrieve individual beneficiary profile
+router.get('/:id', checkJwt, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const beneficiary = await prisma.beneficiary.findUnique({
+      where: { id: parseInt(id, 10) || id },
+      include: { 
+        institution: { include: { location: true } } 
+      }
+    });
+
+    if (!beneficiary) {
+      return res.status(404).json({ success: false, error: "Beneficiary not found." });
+    }
+
+    res.json({ success: true, data: beneficiary });
+  } catch (error) {
+    console.error('Fetch profile error:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+// PUT /api/beneficiaries/:id - Update individual record
+router.put('/:id', checkJwt, auditLogMiddleware('UPDATE_BENEFICIARY'), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const updateData = req.body;
+    delete updateData.id; // Prevent updating primary key
+
+    const updated = await prisma.beneficiary.update({
+      where: { id: parseInt(id, 10) || id },
+      data: updateData,
+      include: { 
+        institution: { include: { location: true } } 
+      }
+    });
+
+    res.json({ success: true, data: updated });
+  } catch (error) {
+    console.error('Update beneficiary error:', error);
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 

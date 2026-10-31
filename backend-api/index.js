@@ -2,7 +2,7 @@ const { auth } = require('express-oauth2-jwt-bearer');
 const express = require('express');
 const cors = require('cors');
 const { PrismaClient } = require('@prisma/client');
-const reportsRouter = require('./reports');
+const reportsRouter = require('./routes/reports');
 require('dotenv').config();
 
 const app = express();
@@ -19,11 +19,11 @@ app.use(cors());
 
 
 // Import Sub-Routers
-const registerRoutes = require('./register');
-const feedbackRoutes = require('./feedback');
-const institutionsRoutes = require('./institutions'); 
-const locationsRoutes = require('./locations');
-const assistanceRoutes = require('./assistance');
+const registerRoutes = require('./routes/register');
+const feedbackRoutes = require('./routes/feedback');
+const institutionsRoutes = require('./routes/institutions'); 
+const locationsRoutes = require('./routes/locations');
+const assistanceRoutes = require('./routes/assistance');
 
 // Mount Protected API Routes
 app.use('/api/beneficiaries', checkJwt, registerRoutes);

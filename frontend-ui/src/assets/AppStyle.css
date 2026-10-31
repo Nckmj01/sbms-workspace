@@ -1,0 +1,491 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', sans-serif;
+  background-color: #e5e7eb;
+  color: #1f2937;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 #f1f5f9;
+}
+
+#app-viewport.dark-theme * {
+  scrollbar-color: #334155 #0f172a;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+  transition: background 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Dark Theme WebKit Scrollbar Overrides */
+#app-viewport.dark-theme ::-webkit-scrollbar-track {
+  background: #0f172a;
+}
+
+#app-viewport.dark-theme ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+#app-viewport.dark-theme ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+
+/* 1. Deepest Layer: Outer Viewport Canvas */
+#app-viewport.dark-theme {
+  background-color: #090d16 !important;
+  color: #f8fafc;
+}
+
+/* 2. Middle Layer: Floating Dashboard Container */
+#app-viewport.dark-theme .dashboard-window {
+  background-color: #1e293b !important;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+
+/* 3. Distinct Left Sidebar (Darker than main content, distinct from outer canvas) */
+#app-viewport.dark-theme .sidebar {
+  background-color: #0f172a !important;
+  border-right: 1px solid #1e293b !important;
+}
+
+/* 4. Main Workspace Canvas */
+#app-viewport.dark-theme .main-content {
+  background-color: #1e293b !important;
+}
+
+/* 5. Inner Content Panels & Cards */
+#app-viewport.dark-theme .dashboard-panel,
+#app-viewport.dark-theme .form-card,
+#app-viewport.dark-theme .config-card,
+#app-viewport.dark-theme .profile-card,
+#app-viewport.dark-theme .control-bar,
+#app-viewport.dark-theme .record-box,
+#app-viewport.dark-theme .metric-card:not(.primary-card) {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+/* Form Inputs & Select Controls */
+#app-viewport.dark-theme input,
+#app-viewport.dark-theme select,
+#app-viewport.dark-theme .custom-input,
+#app-viewport.dark-theme .custom-select {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme input:focus,
+#app-viewport.dark-theme select:focus,
+#app-viewport.dark-theme .custom-input:focus,
+#app-viewport.dark-theme .custom-select:focus {
+  border-color: #4ade80 !important;
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.15) !important;
+}
+
+#app-viewport.dark-theme .disabled-input {
+  background-color: #0f172a !important;
+  color: #64748b !important;
+  border-color: #1e293b !important;
+}
+
+/* Toast Notifications */
+#app-viewport.dark-theme .toast-card {
+  background-color: #121316 !important;
+  color: #f8fafc !important;
+  border-color: #27272a !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.7), 0 8px 10px -6px rgba(0, 0, 0, 0.5) !important;
+}
+
+#app-viewport.dark-theme .toast-title {
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .toast-message {
+  color: #a1a1aa !important;
+}
+
+#app-viewport.dark-theme .toast-close-btn {
+  color: #71717a !important;
+}
+
+#app-viewport.dark-theme .toast-close-btn:hover {
+  color: #f4f4f5 !important;
+  background-color: #27272a !important;
+}
+
+/* Guidelines Box (batch upload modal) */
+#app-viewport.dark-theme .guidelines-box {
+  background-color: rgba(16, 185, 129, 0.12) !important;
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+#app-viewport.dark-theme .guidelines-box h4 {
+  color: #34d399 !important;
+}
+
+#app-viewport.dark-theme .guidelines-box ul li {
+  color: #cbd5e1 !important;
+}
+
+#app-viewport.dark-theme .guidelines-box code {
+  background-color: rgba(16, 185, 129, 0.25) !important;
+  color: #a7f3d0 !important;
+  border: 1px solid rgba(16, 185, 129, 0.4) !important;
+}
+
+/* 3. Dark Mode File Dropzone */
+#app-viewport.dark-theme .file-drop-area {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+}
+
+#app-viewport.dark-theme .file-drop-area.has-file {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+  border-color: #10b981 !important;
+}
+
+#app-viewport.dark-theme .file-label {
+  color: #94a3b8 !important;
+}
+
+#app-viewport.dark-theme .file-icon,
+#app-viewport.dark-theme .file-name {
+  color: #34d399 !important;
+}
+
+/* Data Tables */
+#app-viewport.dark-theme table th {
+  background-color: #0f172a !important;
+  color: #94a3b8 !important;
+  border-bottom-color: #334155 !important;
+}
+
+#app-viewport.dark-theme table td {
+  border-bottom-color: #1e293b !important;
+  color: #cbd5e1 !important;
+}
+
+#app-viewport.dark-theme .empty-state-cell {
+  background-color: #0f172a !important;
+}
+
+/* Modal Overlay & Comparison Views */
+#app-viewport.dark-theme .modal-overlay {
+  background: rgba(9, 13, 22, 0.75) !important;
+}
+
+#app-viewport.dark-theme .modal-content {
+  background-color: #1e293b !important;
+  color: #f8fafc !important;
+  border: 1px solid #334155 !important;
+}
+
+#app-viewport.dark-theme .box-header {
+  background-color: #0f172a !important;
+  border-bottom-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .new-record-header {
+  background-color: #075985 !important;
+  color: #e0f2fe !important;
+}
+
+#app-viewport.dark-theme .similarity-banner {
+  background-color: #451a03 !important;
+  border-color: #78350f !important;
+  color: #fde68a !important;
+}
+
+#app-viewport.dark-theme h1,
+#app-viewport.dark-theme h2,
+#app-viewport.dark-theme h3,
+#app-viewport.dark-theme h4,
+#app-viewport.dark-theme label,
+#app-viewport.dark-theme .font-medium,
+#app-viewport.dark-theme strong,
+#app-viewport.dark-theme .dark-text,
+#app-viewport.dark-theme .box-content strong,
+#app-viewport.dark-theme .metric-value {
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .metric-label,
+#app-viewport.dark-theme .text-muted,
+#app-viewport.dark-theme .form-subtitle,
+#app-viewport.dark-theme .field-hint,
+#app-viewport.dark-theme .empty-state-content p,
+#app-viewport.dark-theme .box-content p {
+  color: #cbd5e1 !important;
+}
+
+#app-viewport.dark-theme .progress-bar-bg {
+  background-color: #334155 !important;
+}
+
+#app-viewport.dark-theme .progress-bar-fill {
+  background-color: #4ade80 !important;
+}
+
+/* Settings Tabs */
+#app-viewport.dark-theme .settings-tabs {
+  border-bottom-color: #334155 !important;
+}
+
+#app-viewport.dark-theme .tab-btn {
+  color: #94a3b8 !important;
+}
+
+#app-viewport.dark-theme .tab-btn:hover {
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .tab-btn.active {
+  color: #4ade80 !important;
+  border-bottom-color: #4ade80 !important;
+}
+
+#app-viewport.dark-theme .btn.secondary,
+#app-viewport.dark-theme .btn.secondary-btn,
+#app-viewport.dark-theme .action-secondary,
+#app-viewport.dark-theme .review-btn,
+#app-viewport.dark-theme .close-modal-btn,
+#app-viewport.dark-theme .icon-btn {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #cbd5e1 !important;
+}
+
+#app-viewport.dark-theme .btn.secondary:hover,
+#app-viewport.dark-theme .btn.secondary-btn:hover,
+#app-viewport.dark-theme .action-secondary:hover,
+#app-viewport.dark-theme .review-btn:hover,
+#app-viewport.dark-theme .close-modal-btn:hover,
+#app-viewport.dark-theme .icon-btn:hover {
+  background-color: #334155 !important;
+  color: #f8fafc !important;
+  border-color: #475569 !important;
+}
+
+/* ==========================================
+   Dark Mode: Institution Management Page
+   ========================================== */
+
+#app-viewport.dark-theme .institution-management.dashboard-panel {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .institution-card {
+  background-color: #0f172a !important;
+  border: 1px solid #334155 !important;
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .institution-card h3,
+#app-viewport.dark-theme .institution-card .card-top h3 {
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .institution-card .badge {
+  background-color: #1e3a8a !important;
+  color: #93c5fd !important;
+}
+
+#app-viewport.dark-theme .institution-card .code,
+#app-viewport.dark-theme .institution-card .location,
+#app-viewport.dark-theme .institution-card .contact,
+#app-viewport.dark-theme .institution-card .stat-box {
+  color: #cbd5e1 !important;
+  border-top-color: #334155 !important;
+}
+
+#app-viewport.dark-theme .institution-card .stat-box strong {
+  color: #4ade80 !important;
+}
+
+
+/* ==========================================================================
+   STABLE RESPONSIVE LAYOUT & AUTO-COLLAPSING SIDEBAR
+   ========================================================================== */
+
+/* Ensure the main window ALWAYS keeps side-by-side flex layout */
+.dashboard-window {
+  display: flex !important;
+  flex-direction: row !important;
+  /* Forces sidebar left, content right */
+  width: 100%;
+  max-width: 1400px;
+  height: 90vh;
+  background: #ffffff;
+  border-radius: 30px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  transition: all 0.3s ease;
+}
+
+/* 1. Scrollable Containers for Tables & Tabs */
+.queue-section,
+.audit-section,
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.settings-tabs {
+  display: flex;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.settings-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* 2. Responsive Modal Sizing */
+.modal-content {
+  width: 90% !important;
+  max-width: 850px;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+/* 3. Tablet & Medium Screens (<= 1024px): Auto-collapse sidebar to slim left rail */
+@media (max-width: 1024px) {
+  .dashboard-window {
+    height: 94vh;
+  }
+
+  .sidebar {
+    width: 75px !important;
+    padding: 20px 8px !important;
+    align-items: center !important;
+    flex-shrink: 0;
+  }
+
+  /* Hide text labels & wide elements so only sleek icons show on the left rail */
+  .menu-label,
+  .user-info,
+  .nav-brand h1,
+  .nav-item span,
+  .collapse-toggle-btn {
+    display: none !important;
+  }
+
+  .nav-brand {
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+
+  .brand-logo {
+    height: 32px;
+  }
+
+  .user-profile {
+    justify-content: center !important;
+    padding: 6px !important;
+    background: transparent !important;
+    border: none !important;
+  }
+
+  /* Switch wide theme switcher to compact theme icon button */
+  .theme-switcher-horizontal {
+    display: none !important;
+  }
+
+  .compact-theme-btn {
+    display: flex !important;
+  }
+
+  .nav-item {
+    justify-content: center !important;
+    padding: 12px 0 !important;
+  }
+}
+
+/* 4. Small Tablet / Large Mobile Viewports (<= 900px) */
+@media (max-width: 900px) {
+  #app-viewport {
+    padding: 12px;
+  }
+
+  .router-view-container {
+    padding: 0 20px 20px 20px !important;
+  }
+
+  .content-header {
+    padding: 15px 20px !important;
+  }
+
+  /* Convert 2-column form grids into single vertical columns */
+  .form-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .form-grid .form-group:nth-child(2) {
+    grid-column: span 1 !important;
+  }
+
+  /* Duplicate review modal grid stacks vertically */
+  .comparison-grid {
+    flex-direction: column !important;
+    gap: 15px !important;
+  }
+
+  .action-buttons {
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* 5. Mobile Viewports (<= 640px) */
+@media (max-width: 640px) {
+  #app-viewport {
+    padding: 6px;
+  }
+
+  .dashboard-window {
+    height: 98vh;
+    border-radius: 18px;
+  }
+
+  .sidebar {
+    width: 65px !important;
+    padding: 15px 4px !important;
+  }
+
+  .router-view-container {
+    padding: 0 12px 15px 12px !important;
+  }
+}

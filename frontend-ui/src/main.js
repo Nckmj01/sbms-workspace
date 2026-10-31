@@ -17,7 +17,9 @@ import {
   faChevronLeft,
   faChevronRight,
   faSun,
-  faMoon
+  faMoon,
+  faAddressBook,
+  faBuildingColumns
 } from '@fortawesome/free-solid-svg-icons'
 
 library.add(
@@ -32,7 +34,9 @@ library.add(
   faChevronLeft,
   faChevronRight,
   faSun,
-  faMoon
+  faMoon,
+  faAddressBook,
+  faBuildingColumns
 )
 
 const app = createApp(App)
