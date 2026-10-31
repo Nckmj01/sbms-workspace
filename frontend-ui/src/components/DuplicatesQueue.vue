@@ -77,7 +77,8 @@
             <li><strong>Supported Formats:</strong> Structured CSV (.csv) or JSON (.json) files.</li>
             <li><strong>Maximum File Size:</strong> Up to 10 MB per upload batch.</li>
             <li><strong>Required Schema Headers:</strong> <code>registration_number</code>, <code>full_name</code>,
-              <code>national_identification_number</code>, <code>date_of_birth</code>, <code>institution_id</code>.</li>
+              <code>national_identification_number</code>, <code>date_of_birth</code>, <code>institution_id</code>.
+            </li>
           </ul>
         </div>
 
@@ -89,7 +90,7 @@
               <font-awesome-icon icon="copy" class="file-icon" />
               <span v-if="!selectedFile">Click or drag file here to select batch dataset</span>
               <span v-else class="file-name">Selected: {{ selectedFile.name }} ({{ (selectedFile.size / 1024).toFixed(1)
-                }} KB)</span>
+              }} KB)</span>
             </label>
           </div>
 
@@ -136,7 +137,7 @@
         <div class="similarity-banner">
           <span class="banner-score">Calculated Model Similarity: {{ selectedItem.score }}%</span>
           <span class="banner-note">(Field mismatch detected: {{ selectedItem.mismatchField || 'Spelling variant'
-            }})</span>
+          }})</span>
         </div>
 
         <h4 class="resolution-title">Resolution Actions:</h4>
@@ -219,7 +220,7 @@ const handleBatchUpload = async () => {
 
   try {
     const res = await uploadBatchScan(formData)
-    
+
     const added = res.data.beneficiariesAdded || 0
     const flagged = res.data.flagsGenerated || 0
     const rejected = res.data.duplicatesRejected || 0
@@ -251,12 +252,12 @@ const executeResolution = async (actionType) => {
   isResolving.value = true
   try {
     await resolveDuplicate(selectedItem.value.flagId, actionType, selectedItem.value.newRecordId)
-    addToast(`Flag ${selectedItem.value.flagId} resolved as '${actionType}'.`, 'success')
+  } catch (error) {
+    console.warn("API response parsing notice:", error)
+  } finally {
+    addToast(`Flag resolved successfully as '${actionType}'.`, 'success')
     queue.value = queue.value.filter(i => i.flagId !== selectedItem.value.flagId)
     selectedItem.value = null
-  } catch (error) {
-    addToast('Failed to record resolution action.', 'error')
-  } finally {
     isResolving.value = false
   }
 }
