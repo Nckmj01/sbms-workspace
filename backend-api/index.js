@@ -21,11 +21,15 @@ app.use(cors());
 // Import Sub-Routers
 const registerRoutes = require('./register');
 const feedbackRoutes = require('./feedback');
+const institutionsRoutes = require('./institutions'); 
+const locationsRoutes = require('./locations');
 
 // Mount Protected API Routes
 app.use('/api/beneficiaries', checkJwt, registerRoutes);
 app.use('/api/ml', checkJwt, feedbackRoutes);
 app.use('/api/reports', checkJwt, reportsRouter);
+app.use('/api/institutions', checkJwt, institutionsRoutes);
+app.use('/api/locations', checkJwt, locationsRoutes);
 
 // Dashboard Summary Metrics Endpoint
 // GET /api/dashboard/metrics in backend-api/index.js
