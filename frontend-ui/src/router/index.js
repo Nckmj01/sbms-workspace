@@ -6,6 +6,8 @@ import ReportsView from '../components/ReportsView.vue'
 import ProfileSettingsView from '../components/ProfileSettingsView.vue'
 import BeneficiaryDirectory from '../components/BeneficiaryDirectory.vue'
 import InstitutionManagementView from '../components/InstitutionManagementView.vue'
+import GeographicalOverview from '../components/GeographicalOverview.vue'
+
 
 const routes = [
   { path: '/', name: 'Home', component: AdminDashboard },
@@ -14,7 +16,8 @@ const routes = [
   { path: '/reports', name: 'Reports', component: ReportsView },
   { path: '/settings', name: 'Settings', component: ProfileSettingsView },
   { path: '/beneficiaries', name: 'BeneficiaryDirectory', component: BeneficiaryDirectory },
-  { path: '/institutions', name: 'InstitutionManagement', component: InstitutionManagementView }
+  { path: '/institutions', name: 'InstitutionManagement', component: InstitutionManagementView },
+  { path: '/geographical-overview', name: 'GeographicalOverview', component: GeographicalOverview }
 ]
 
 const router = createRouter({

@@ -12,6 +12,7 @@ model Location {
   county      String
   sub_county  String
   ward        String
+  risk_level  String   @default("Low") // "High", "Medium", "Low"
   community   String?
   coordinates String?
 

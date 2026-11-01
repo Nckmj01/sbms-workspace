@@ -38,6 +38,10 @@
             <font-awesome-icon icon="building-columns" class="nav-icon" />
             <span v-if="!isCollapsed">Institutions</span>
           </router-link>
+          <router-link to="/geographical-overview" class="nav-item" title="Geography & Risk">
+            <font-awesome-icon icon="map" class="nav-icon" />
+            <span v-if="!isCollapsed">Geography & Risk</span>
+          </router-link>
           <router-link to="/duplicates" class="nav-item" title="Duplicates Queue">
             <font-awesome-icon icon="copy" class="nav-icon" />
             <span v-if="!isCollapsed">Duplicates</span>

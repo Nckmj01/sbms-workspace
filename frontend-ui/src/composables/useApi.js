@@ -107,6 +107,14 @@ export function useApi() {
     return client.put(`/api/beneficiaries/${id}`, payload)
   }
 
+  const getAffectedBeneficiaries = async (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    const client = await createClient()
+    return client.get(`/api/beneficiaries/affected?${query}`)
+  }
+
+
+
   return {
     getDashboardMetrics,
     registerBeneficiary,
@@ -121,6 +129,7 @@ export function useApi() {
     getLocations,
     getBeneficiariesDirectory,
     getBeneficiaryById,
-    updateBeneficiary
+    updateBeneficiary,
+    getAffectedBeneficiaries
   }
 }
