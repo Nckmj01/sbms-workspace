@@ -183,6 +183,40 @@ router.get('/directory', checkJwt, async (req, res) => {
   }
 });
 
+// Affected Area Query Engine
+router.get('/affected', async (req, res) => {
+  try {
+    const { risk_level, county, sub_county, ward } = req.query;
+
+    const locationFilter = {};
+    if (risk_level) locationFilter.risk_level = risk_level;
+    if (county) locationFilter.county = county;
+    if (sub_county) locationFilter.sub_county = sub_county;
+    if (ward) locationFilter.ward = ward;
+
+    const affectedBeneficiaries = await prisma.beneficiary.findMany({
+      where: {
+        location: {
+          is: locationFilter
+        }
+      },
+      include: {
+        location: true,
+        institution: true
+      }
+    });
+
+    res.json({
+      success: true,
+      count: affectedBeneficiaries.length,
+      data: affectedBeneficiaries
+    });
+  } catch (error) {
+    console.error('Error fetching affected beneficiaries:', error);
+    res.status(500).json({ success: false, error: 'Internal server error' });
+  }
+});
+
 // GET /api/beneficiaries/:id - Retrieve individual beneficiary profile
 router.get('/:id', checkJwt, async (req, res) => {
   try {
@@ -226,5 +260,7 @@ router.put('/:id', checkJwt, auditLogMiddleware('UPDATE_BENEFICIARY'), async (re
     res.status(500).json({ success: false, error: error.message });
   }
 });
+
+
 
 module.exports = router;
