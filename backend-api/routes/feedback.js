@@ -8,7 +8,8 @@ const router = express.Router();
 const prisma = new PrismaClient();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000/predict';
+// Updated to target FastAPI's exact duplicate prediction route
+const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000/predict/duplicate';
 
 const REQUIRED_HEADERS = [
   'registration_number',
@@ -59,6 +60,101 @@ function parseCSV(csvText) {
   }
   return { rows };
 }
+
+// ==========================================
+// PRIORITY & VULNERABILITY ROUTES
+// ==========================================
+
+// GET /api/ml/priority - Fetch priority scores and justifications from PostgreSQL
+router.get('/priority', async (req, res) => {
+  try {
+    const { priority } = req.query;
+
+    const beneficiaries = await prisma.beneficiary.findMany({
+      include: {
+        institution: true,
+        location: true,
+        assistance_records: true,
+        priorities: {
+          orderBy: { createdAt: 'desc' },
+          take: 1
+        }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+
+    const formatted = beneficiaries.map(b => {
+      const latestPriority = b.priorities?.[0];
+
+      const ward = b.location?.ward || 'Unknown Ward';
+      const subCounty = b.location?.sub_county ? `, ${b.location.sub_county}` : '';
+      const locationName = `${ward}${subCounty}`;
+
+      return {
+        id: b.registration_number || b.id,
+        db_id: b.id, // Internal UUID
+        name: b.full_name,
+        age: b.date_of_birth ? (new Date().getFullYear() - new Date(b.date_of_birth).getFullYear()) : 20,
+        location_name: locationName,
+        location_risk: b.location?.risk_level || 'Low',
+        assistance_history_count: b.assistance_records?.length || 0,
+        category: b.category || 'Student',
+        priority_label: latestPriority?.priority_category || 'Medium',
+        justification: latestPriority?.justification || 'Score generated based on geographical risk weight, age demographics, and historical assistance frequency.'
+      };
+    });
+
+    const filtered = (priority && priority !== 'ALL')
+      ? formatted.filter(item => item.priority_label === priority)
+      : formatted;
+
+    res.json({ success: true, data: filtered });
+  } catch (error) {
+    console.error("Error fetching priority queue:", error);
+    res.status(500).json({ error: "Failed to fetch beneficiary priorities from database.", details: error.message });
+  }
+});
+
+// POST /api/ml/priority/:id/override - Officer Manual Override
+router.post('/priority/:id/override', async (req, res) => {
+  try {
+    const { id } = req.params; // Expecting registration_number or UUID
+    const { priority, reason } = req.body;
+
+    // 1. Locate beneficiary by registration_number or primary key ID
+    const beneficiary = await prisma.beneficiary.findFirst({
+      where: {
+        OR: [
+          { registration_number: id },
+          { id: id }
+        ]
+      }
+    });
+
+    if (!beneficiary) {
+      return res.status(404).json({ error: `Beneficiary record '${id}' not found.` });
+    }
+
+    // 2. Create priority record using correct field names from schema.prisma
+    const overrideEntry = await prisma.beneficiaryPriority.create({
+      data: {
+        beneficiary_id: beneficiary.id,
+        priority_category: priority, // Schema field name: priority_category
+        justification: `[Manual Override by Officer]: ${reason || 'No specific reason provided.'}`,
+        review_date: new Date()
+      }
+    });
+
+    res.json({ success: true, data: overrideEntry });
+  } catch (error) {
+    console.error("Error updating priority override:", error);
+    res.status(500).json({ error: "Failed to save priority override to database.", details: error.message });
+  }
+});
+
+// ==========================================
+// DUPLICATE DETECTION & ACTIVE LEARNING ROUTES
+// ==========================================
 
 // POST /api/ml/feedback (Direct Active Learning Feedback Insertion)
 router.post('/feedback', async (req, res) => {
@@ -119,6 +215,7 @@ router.post('/duplicates/:flagId/resolve', async (req, res) => {
 
     const humanLabel = action === 'Merged' ? 1 : 0;
 
+    // Save feedback to PostgreSQL so retrain.py can read it directly from the DB
     await prisma.activeLearningFeedback.create({
       data: {
         record_1: flagId,
@@ -129,19 +226,11 @@ router.post('/duplicates/:flagId/resolve', async (req, res) => {
       }
     });
 
-    // Fetch all feedback from DB and send to FastAPI for retraining
-    const allFeedback = await prisma.activeLearningFeedback.findMany();
-    const feedbackSamples = allFeedback.map(item => ({
-      name_jaro_winkler: parseFloat(item.name_jaro_winkler),
-      national_id_levenshtein: parseFloat(item.national_id_levenshtein),
-      is_duplicate: parseInt(item.human_label, 10)
-    }));
-
+    // Trigger FastAPI's subprocess retrain endpoint (which executes retrain.py)
     try {
-      await fetch('http://127.0.0.1:8000/retrain', {
+      await fetch('http://127.0.0.1:8000/api/ml/retrain/duplicate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ feedback_samples: feedbackSamples })
+        headers: { 'Content-Type': 'application/json' }
       });
     } catch (retrainErr) {
       console.warn("Retraining trigger error:", retrainErr.message);
@@ -149,6 +238,7 @@ router.post('/duplicates/:flagId/resolve', async (req, res) => {
 
     res.json({ success: true, message: `Flag ${flagId} resolved as ${action}. Model retrained.` });
   } catch (error) {
+    console.error("Resolution error:", error);
     res.status(500).json({ error: "Failed to resolve duplicate flag in database." });
   }
 });
@@ -194,7 +284,7 @@ router.post('/batch-scan', upload.single('dataset'), async (req, res) => {
         const name_jaro = jaroWinkler(full_name.toLowerCase(), student.full_name.toLowerCase());
         const id_sim = getLevenshteinSimilarity(
           national_identification_number,
-          student.national_identification_number
+          student.national_identification_number 
         );
 
         const candidateMax = Math.max(name_jaro, id_sim);
@@ -239,28 +329,24 @@ router.post('/batch-scan', upload.single('dataset'), async (req, res) => {
           const mlData = await mlResponse.json();
 
           if (mlData.is_duplicate) {
-            if (mlData.human_label_required) {
-              const generatedFlagId = `FLG-${Date.now().toString().slice(-6)}`;
-              await prisma.duplicateFlag.create({
-                data: {
-                  flagId: generatedFlagId,
-                  existingRecordId: String(matchedPair.id),
-                  existingRecordName: matchedPair.full_name,
-                  existingDob: matchedPair.date_of_birth ? new Date(matchedPair.date_of_birth).toISOString().split('T')[0] : 'N/A',
-                  existingRegNo: matchedPair.registration_number,
-                  newRecordId: `BATCH-${Date.now().toString().slice(-4)}`,
-                  newRecordName: full_name,
-                  newDob: date_of_birth ? new Date(date_of_birth).toISOString().split('T')[0] : 'N/A',
-                  newRegNo: registration_number,
-                  score: parseFloat((mlData.confidence * 100).toFixed(1)),
-                  status: 'Pending',
-                  mismatchField: highestNameSim < highestIdSim ? 'Name variation' : 'National ID mismatch'
-                }
-              });
-              flaggedCount++;
-            } else {
-              rejectedCount++;
-            }
+            const generatedFlagId = `FLG-${Date.now().toString().slice(-6)}`;
+            await prisma.duplicateFlag.create({
+              data: {
+                flagId: generatedFlagId,
+                existingRecordId: String(matchedPair.id),
+                existingRecordName: matchedPair.full_name,
+                existingDob: matchedPair.date_of_birth ? new Date(matchedPair.date_of_birth).toISOString().split('T')[0] : 'N/A',
+                existingRegNo: matchedPair.registration_number,
+                newRecordId: `BATCH-${Date.now().toString().slice(-4)}`,
+                newRecordName: full_name,
+                newDob: date_of_birth ? new Date(date_of_birth).toISOString().split('T')[0] : 'N/A',
+                newRegNo: registration_number,
+                score: parseFloat(((mlData.duplicate_probability || 0.85) * 100).toFixed(1)),
+                status: 'Pending',
+                mismatchField: highestNameSim < highestIdSim ? 'Name variation' : 'National ID mismatch'
+              }
+            });
+            flaggedCount++;
           } else {
             await prisma.beneficiary.create({
               data: {

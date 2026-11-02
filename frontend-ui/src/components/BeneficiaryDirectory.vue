@@ -112,8 +112,11 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useApi } from '../composables/useApi'
+import { useToast } from '../composables/useToast'
 
 const { getBeneficiariesDirectory, updateBeneficiary } = useApi()
+const { addToast } = useToast()
+
 const beneficiaries = ref([])
 const filters = ref({ search: '', status: '' })
 
@@ -126,6 +129,7 @@ const fetchDirectory = async () => {
     beneficiaries.value = res.data.data || []
   } catch (err) {
     console.error('Failed to load beneficiary directory:', err)
+    addToast('Failed to load beneficiary directory records.', 'error')
   }
 }
 
@@ -142,12 +146,12 @@ const closeModal = () => {
 const updateProfile = async () => {
   try {
     await updateBeneficiary(selectedBeneficiary.value.id, selectedBeneficiary.value)
-    alert('Profile updated successfully.')
+    addToast('Beneficiary profile updated successfully.', 'success')
     closeModal()
     fetchDirectory()
   } catch (err) {
     console.error('Failed to update profile:', err)
-    alert('Error updating profile.')
+    addToast('Failed to update beneficiary profile.', 'error')
   }
 }
 
@@ -238,6 +242,12 @@ onUnmounted(() => {
 
 .search-input {
   padding-left: 38px;
+}
+
+.disabled-input {
+  background: #f3f4f6;
+  color: #6b7280;
+  cursor: not-allowed;
 }
 
 .filter-group {
@@ -418,11 +428,6 @@ onUnmounted(() => {
   box-sizing: border-box;
 }
 
-.dark .modal-content-compact {
-  background-color: #1e293b;
-  color: #ffffff;
-}
-
 .modal-header {
   margin-bottom: 14px;
 }
@@ -460,5 +465,67 @@ onUnmounted(() => {
   justify-content: flex-end;
   gap: 10px;
   margin-top: 15px;
+}
+
+/* --- Dark Mode Overrides Matching Global Standards --- */
+#app-viewport.dark-theme .directory-container.dashboard-panel,
+#app-viewport.dark-theme .modal-content-compact {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .page-header h2,
+#app-viewport.dark-theme .modal-header h2 {
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .page-header .text-muted,
+#app-viewport.dark-theme .modal-header .text-muted {
+  color: #cbd5e1 !important;
+}
+
+#app-viewport.dark-theme .control-bar,
+#app-viewport.dark-theme .queue-table th,
+#app-viewport.dark-theme .empty-state-cell {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+}
+
+#app-viewport.dark-theme .custom-select,
+#app-viewport.dark-theme .custom-input {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .disabled-input {
+  background-color: #334155 !important;
+  color: #94a3b8 !important;
+}
+
+#app-viewport.dark-theme .queue-table td {
+  border-bottom-color: #334155 !important;
+  color: #cbd5e1 !important;
+}
+
+#app-viewport.dark-theme .font-medium {
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .reg-badge,
+#app-viewport.dark-theme .review-btn {
+  background-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .secondary-btn {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #cbd5e1 !important;
+}
+
+#app-viewport.dark-theme .secondary-btn:hover {
+  background-color: #334155 !important;
 }
 </style>

@@ -243,8 +243,19 @@ router.get('/:id', checkJwt, async (req, res) => {
 router.put('/:id', checkJwt, auditLogMiddleware('UPDATE_BENEFICIARY'), async (req, res) => {
   try {
     const { id } = req.params;
-    const updateData = req.body;
-    delete updateData.id; // Prevent updating primary key
+    const body = req.body;
+
+    // Build clean update object containing ONLY beneficiary scalar fields
+    const updateData = {};
+
+    if (body.full_name !== undefined) updateData.full_name = body.full_name;
+    if (body.registration_number !== undefined) updateData.registration_number = body.registration_number;
+    if (body.national_identification_number !== undefined) updateData.national_identification_number = body.national_identification_number;
+    if (body.date_of_birth !== undefined) updateData.date_of_birth = body.date_of_birth ? new Date(body.date_of_birth) : null;
+    if (body.category !== undefined) updateData.category = body.category;
+    if (body.status !== undefined) updateData.status = body.status;
+    if (body.institution_id !== undefined) updateData.institution_id = parseInt(body.institution_id, 10);
+    if (body.location_id !== undefined) updateData.location_id = body.location_id ? parseInt(body.location_id, 10) : null;
 
     const updated = await prisma.beneficiary.update({
       where: { id: parseInt(id, 10) || id },

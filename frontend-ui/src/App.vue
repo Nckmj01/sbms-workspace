@@ -42,6 +42,10 @@
             <font-awesome-icon icon="map" class="nav-icon" />
             <span v-if="!isCollapsed">Geography & Risk</span>
           </router-link>
+          <router-link to="/vulnerabilities" class="nav-item" title="Vulnerability Management">
+            <font-awesome-icon icon="exclamation-triangle" class="nav-icon" />
+            <span v-if="!isCollapsed">Vulnerabilities</span>
+          </router-link>
           <router-link to="/duplicates" class="nav-item" title="Duplicates Queue">
             <font-awesome-icon icon="copy" class="nav-icon" />
             <span v-if="!isCollapsed">Duplicates</span>
