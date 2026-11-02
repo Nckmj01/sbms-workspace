@@ -49,6 +49,18 @@ export function useApi() {
     return client.delete(`/api/beneficiaries/${id}`)
   }
 
+  // Priority Management & ML Triage Scoring
+  const getBeneficiaryPriorities = async (params = {}) => {
+    const client = await createClient()
+    const query = new URLSearchParams(params).toString()
+    return client.get(`/api/ml/priority${query ? `?${query}` : ''}`)
+  }
+
+  const updatePriorityOverride = async (beneficiaryId, payload) => {
+    const client = await createClient()
+    return client.post(`/api/ml/priority/${beneficiaryId}/override`, payload)
+  }
+
   // Duplicate Queue & Batch Processing (Mounted under /api/ml)
   const getDuplicates = async (threshold = 'all') => {
     const client = await createClient()
@@ -113,13 +125,13 @@ export function useApi() {
     return client.get(`/api/beneficiaries/affected?${query}`)
   }
 
-
-
   return {
     getDashboardMetrics,
     registerBeneficiary,
     getBeneficiaries,
     deleteBeneficiary,
+    getBeneficiaryPriorities,
+    updatePriorityOverride,
     getDuplicates,
     resolveDuplicate,
     uploadBatchScan,

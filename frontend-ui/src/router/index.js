@@ -7,6 +7,7 @@ import ProfileSettingsView from '../components/ProfileSettingsView.vue'
 import BeneficiaryDirectory from '../components/BeneficiaryDirectory.vue'
 import InstitutionManagementView from '../components/InstitutionManagementView.vue'
 import GeographicalOverview from '../components/GeographicalOverview.vue'
+import VulnerabilityManagementView from '../components/VulnerabilityManagement.vue'
 
 
 const routes = [
@@ -17,7 +18,8 @@ const routes = [
   { path: '/settings', name: 'Settings', component: ProfileSettingsView },
   { path: '/beneficiaries', name: 'BeneficiaryDirectory', component: BeneficiaryDirectory },
   { path: '/institutions', name: 'InstitutionManagement', component: InstitutionManagementView },
-  { path: '/geographical-overview', name: 'GeographicalOverview', component: GeographicalOverview }
+  { path: '/geographical-overview', name: 'GeographicalOverview', component: GeographicalOverview },
+  { path: '/vulnerabilities', name: 'VulnerabilityManagement', component: VulnerabilityManagementView }
 ]
 
 const router = createRouter({
