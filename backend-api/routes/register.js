@@ -1,10 +1,12 @@
-const { auth } = require('express-oauth2-jwt-bearer');
-const auditLogMiddleware = require('../middleware/audit');
 const express = require('express');
+const router = express.Router();
 const { PrismaClient } = require('@prisma/client');
 const jaroWinkler = require('jaro-winkler');
 const levenshtein = require('fast-levenshtein');
-const router = express.Router();
+const { auth } = require('express-oauth2-jwt-bearer');
+const auditLogMiddleware = require('../middleware/audit');
+const { authorizeRoles, maskSensitiveData } = require('../middleware/authRbac');
+
 const prisma = new PrismaClient();
 
 const checkJwt = auth({
@@ -18,21 +20,31 @@ function getNormalizedLevenshtein(str1, str2) {
   if (!str1 || !str2) return 1.0;
   const distance = levenshtein.get(String(str1).toLowerCase(), String(str2).toLowerCase());
   const maxLength = Math.max(String(str1).length, String(str2).length);
-  return distance / maxLength; 
+  return distance / maxLength;
 }
 
 const handleRegistration = async (req, res) => {
   try {
-    const { 
-      registration_number, 
-      full_name, 
-      national_identification_number, 
-      date_of_birth, 
-      institution_id 
+    const {
+      registration_number,
+      full_name,
+      national_identification_number,
+      date_of_birth,
+      institution_id,
+      location_id
     } = req.body;
 
     if (!registration_number || !full_name || !national_identification_number) {
       return res.status(400).json({ error: "Missing required registration attributes." });
+    }
+
+    // Resolve location_id from selected institution if not explicitly passed
+    let finalLocationId = location_id ? parseInt(location_id, 10) : null;
+    if (!finalLocationId && institution_id) {
+      const inst = await prisma.institution.findUnique({
+        where: { id: parseInt(institution_id, 10) }
+      });
+      finalLocationId = inst?.location_id || null;
     }
 
     const existingStudents = await prisma.beneficiary.findMany();
@@ -40,7 +52,7 @@ const handleRegistration = async (req, res) => {
     for (const student of existingStudents) {
       const name_jaro = jaroWinkler(full_name.toLowerCase(), student.full_name.toLowerCase());
       const id_levenshtein = getNormalizedLevenshtein(
-        national_identification_number, 
+        national_identification_number,
         student.national_identification_number
       );
 
@@ -110,7 +122,8 @@ const handleRegistration = async (req, res) => {
         full_name,
         national_identification_number,
         date_of_birth: date_of_birth ? new Date(date_of_birth) : null,
-        institution_id: parseInt(institution_id, 10) || 101
+        institution_id: parseInt(institution_id, 10) || 101,
+        location_id: finalLocationId
       }
     });
 
@@ -126,34 +139,10 @@ const handleRegistration = async (req, res) => {
   }
 };
 
-router.post('/', handleRegistration);
-router.post('/register', handleRegistration);
+router.post('/', checkJwt, authorizeRoles('System Admin', 'Registration Officer'), handleRegistration);
+router.post('/register', checkJwt, authorizeRoles('System Admin', 'Registration Officer'), handleRegistration);
 
-router.get('/', async (req, res) => {
-  try {
-    const beneficiaries = await prisma.beneficiary.findMany({
-      orderBy: { id: 'desc' }
-    });
-    res.json(beneficiaries);
-  } catch (error) {
-    res.status(500).json({ error: "Failed to fetch beneficiaries." });
-  }
-});
-
-router.delete('/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    await prisma.beneficiary.delete({
-      where: { id: parseInt(id) || id }
-    });
-    res.json({ success: true, message: `Beneficiary ${id} deleted permanently.` });
-  } catch (error) {
-    res.status(500).json({ error: "Failed to delete beneficiary." });
-  }
-});
-
-// GET /api/beneficiaries/directory - Multi-parameter search and filtering
-router.get('/directory', checkJwt, async (req, res) => {
+router.get('/directory', checkJwt, authorizeRoles('System Admin', 'Registration Officer', 'Institution Admin'), maskSensitiveData, async (req, res) => {
   try {
     const { search, institution_id, status } = req.query;
     const where = {};
@@ -170,10 +159,11 @@ router.get('/directory', checkJwt, async (req, res) => {
 
     const beneficiaries = await prisma.beneficiary.findMany({
       where,
-      include: { 
-        institution: { include: { location: true } } 
+      include: {
+        institution: { include: { location: true } },
+        location: true
       },
-      orderBy: { id: 'desc' } // Safe fallback if createdAt vs created_at differs
+      orderBy: { id: 'desc' }
     });
 
     res.json({ success: true, data: beneficiaries });
@@ -183,8 +173,7 @@ router.get('/directory', checkJwt, async (req, res) => {
   }
 });
 
-// Affected Area Query Engine
-router.get('/affected', async (req, res) => {
+router.get('/affected', checkJwt, authorizeRoles('System Admin', 'Emergency Response Officer'), async (req, res) => {
   try {
     const { risk_level, county, sub_county, ward } = req.query;
 
@@ -196,13 +185,14 @@ router.get('/affected', async (req, res) => {
 
     const affectedBeneficiaries = await prisma.beneficiary.findMany({
       where: {
-        location: {
-          is: locationFilter
-        }
+        OR: [
+          { location: { is: locationFilter } },
+          { institution: { location: { is: locationFilter } } }
+        ]
       },
       include: {
         location: true,
-        institution: true
+        institution: { include: { location: true } }
       }
     });
 
@@ -217,14 +207,14 @@ router.get('/affected', async (req, res) => {
   }
 });
 
-// GET /api/beneficiaries/:id - Retrieve individual beneficiary profile
-router.get('/:id', checkJwt, async (req, res) => {
+router.get('/:id', checkJwt, maskSensitiveData, async (req, res) => {
   try {
     const { id } = req.params;
     const beneficiary = await prisma.beneficiary.findUnique({
       where: { id: parseInt(id, 10) || id },
-      include: { 
-        institution: { include: { location: true } } 
+      include: {
+        institution: { include: { location: true } },
+        location: true
       }
     });
 
@@ -239,15 +229,12 @@ router.get('/:id', checkJwt, async (req, res) => {
   }
 });
 
-// PUT /api/beneficiaries/:id - Update individual record
-router.put('/:id', checkJwt, auditLogMiddleware('UPDATE_BENEFICIARY'), async (req, res) => {
+router.put('/:id', checkJwt, authorizeRoles('System Admin', 'Registration Officer'), auditLogMiddleware('UPDATE_BENEFICIARY'), async (req, res) => {
   try {
     const { id } = req.params;
     const body = req.body;
 
-    // Build clean update object containing ONLY beneficiary scalar fields
     const updateData = {};
-
     if (body.full_name !== undefined) updateData.full_name = body.full_name;
     if (body.registration_number !== undefined) updateData.registration_number = body.registration_number;
     if (body.national_identification_number !== undefined) updateData.national_identification_number = body.national_identification_number;
@@ -260,8 +247,9 @@ router.put('/:id', checkJwt, auditLogMiddleware('UPDATE_BENEFICIARY'), async (re
     const updated = await prisma.beneficiary.update({
       where: { id: parseInt(id, 10) || id },
       data: updateData,
-      include: { 
-        institution: { include: { location: true } } 
+      include: {
+        institution: { include: { location: true } },
+        location: true
       }
     });
 
@@ -272,6 +260,16 @@ router.put('/:id', checkJwt, auditLogMiddleware('UPDATE_BENEFICIARY'), async (re
   }
 });
 
-
+router.delete('/:id', checkJwt, authorizeRoles('System Admin'), async (req, res) => {
+  try {
+    const { id } = req.params;
+    await prisma.beneficiary.delete({
+      where: { id: parseInt(id, 10) || id }
+    });
+    res.json({ success: true, message: `Beneficiary ${id} deleted permanently.` });
+  } catch (error) {
+    res.status(500).json({ error: "Failed to delete beneficiary." });
+  }
+});
 
 module.exports = router;

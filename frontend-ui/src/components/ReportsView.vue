@@ -1,92 +1,111 @@
 <template>
   <div class="reports-container dashboard-panel">
     <div class="page-header">
-      <h2>Report Configuration</h2>
-      <p class="text-muted">Generate, view, and export real-time system analytics and audit trails.</p>
+      <div class="header-content">
+        <h2>Platform Reports & Analytics</h2>
+        <p class="text-muted">Aggregate system metrics, beneficiary distributions, support history, and ML performance logs.</p>
+      </div>
+      <button @click="exportReportCSV" class="btn primary-btn">
+        Export Summary CSV
+      </button>
     </div>
 
-    <div class="config-card">
-      <div class="form-row">
-        <div class="form-group">
-          <label>Report Type</label>
-          <select v-model="reportType" class="custom-input">
-            <option value="metrics">Duplicate Detection Model Metrics</option>
-            <option value="audit">System Audit Trail</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label>Date Filter</label>
-          <select v-model="dateFilter" class="custom-input">
-            <option value="30">Last 30 Days</option>
-            <option value="90">Last 90 Days</option>
-            <option value="all">All Time</option>
-          </select>
-        </div>
+    <!-- Summary KPI Cards -->
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-title">Total Registrations</span>
+        <span class="kpi-value">{{ summary.totalBeneficiaries || 0 }}</span>
+        <span class="kpi-subtext">{{ summary.activeBeneficiaries || 0 }} Active Status</span>
       </div>
 
-      <div class="action-buttons">
-        <button @click="generateReport" :disabled="isGenerating" class="btn primary-btn">
-          {{ isGenerating ? 'Compiling Report...' : 'Generate Report' }}
-        </button>
-        <button @click="exportPDF" class="btn secondary-btn">Export PDF</button>
-        <button @click="exportCSV" class="btn secondary-btn">Export CSV</button>
+      <div class="kpi-card">
+        <span class="kpi-title">Assistance Interventions</span>
+        <span class="kpi-value">{{ summary.totalAssistanceRecords || 0 }}</span>
+        <span class="kpi-subtext">Disbursed & Tracked</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-title">Duplicate Flags</span>
+        <span class="kpi-value">{{ summary.totalDuplicateFlags || 0 }}</span>
+        <span class="kpi-subtext warning-text">{{ summary.pendingDuplicateFlags || 0 }} Pending Review</span>
+      </div>
+
+      <div class="kpi-card highlight-card">
+        <span class="kpi-title">ML Model Accuracy</span>
+        <span class="kpi-value">{{ mlMetrics.accuracy }}</span>
+        <span class="kpi-subtext">F1-Score: {{ mlMetrics.f1Score}}</span>
       </div>
     </div>
 
-    <!-- Active Model Performance Metrics Section -->
-    <div class="metrics-section" v-if="reportType === 'metrics'">
-      <div class="metrics-header-row">
-        <h3 class="section-title">Active Model Evaluation Performance Metrics</h3>
-        <span class="timestamp-badge">Last Retrained: {{ lastTrained }}</span>
-      </div>
-
-      <!-- Training Volume Summary Banner -->
-      <div class="metadata-banner">
-        <div class="meta-item">
-          <span class="meta-label">Dataset Volume:</span>
-          <span class="meta-value">{{ totalSamples }} records</span>
+    <!-- Analytics Workspace Grid -->
+    <div class="analytics-grid">
+      <!-- Institutional Distribution Card -->
+      <div class="chart-card">
+        <div class="card-title-bar">
+          <h3>Institutional Beneficiary Distribution</h3>
         </div>
-        <div class="meta-divider">|</div>
-        <div class="meta-item">
-          <span class="meta-label">Human Decisions Ingested:</span>
-          <span class="meta-value highlight">{{ feedbackCount }} resolutions</span>
-        </div>
-      </div>
-
-      <div class="metrics-grid">
-        <div class="metric-row" v-for="metric in modelMetrics" :key="metric.name">
-          <span class="metric-label">{{ metric.name }}</span>
-          <div class="progress-bar-bg">
-            <div class="progress-bar-fill" :style="{ width: metric.value + '%' }"></div>
+        <div class="distribution-list">
+          <div v-for="item in institutionDistribution" :key="item.name" class="dist-row">
+            <div class="dist-info">
+              <span class="dist-name">{{ item.name }}</span>
+              <span class="dist-count">{{ item.count }} Beneficiaries</span>
+            </div>
+            <div class="progress-bar-bg">
+              <div class="progress-bar-fill" :style="{ width: getPercentage(item.count, summary.totalBeneficiaries) + '%' }"></div>
+            </div>
           </div>
-          <span class="metric-value">{{ metric.value }}%</span>
+          <div v-if="institutionDistribution.length === 0" class="no-records">
+            No institutional distribution data available.
+          </div>
+        </div>
+      </div>
+
+      <!-- Assistance Type Distribution Card -->
+      <div class="chart-card">
+        <div class="card-title-bar">
+          <h3>Support Interventions by Category</h3>
+        </div>
+        <div class="distribution-list">
+          <div v-for="item in assistanceStats" :key="item.type" class="dist-row">
+            <div class="dist-info">
+              <span class="dist-name">{{ item.type }}</span>
+              <span class="dist-count">{{ item.count }} Records</span>
+            </div>
+            <div class="progress-bar-bg">
+              <div class="progress-bar-fill assistance-fill" :style="{ width: getPercentage(item.count, summary.totalAssistanceRecords) + '%' }"></div>
+            </div>
+          </div>
+          <div v-if="assistanceStats.length === 0" class="no-records">
+            No assistance statistics data available.
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Audit Trail Section -->
-    <div class="audit-section" v-else>
-      <h3 class="section-title">System Audit Trail Records</h3>
+    <!-- Audit Log Stream -->
+    <div class="audit-section">
+      <div class="card-title-bar">
+        <h3>System Audit Stream</h3>
+      </div>
       <div class="table-responsive">
-        <table class="audit-table">
+        <table class="queue-table">
           <thead>
             <tr>
               <th>Timestamp</th>
-              <th>User</th>
-              <th>Action Performed</th>
+              <th>Responsible User</th>
+              <th>Action / Event</th>
+              <th>Record Reference</th>
             </tr>
           </thead>
-          <tbody v-if="auditLogs.length > 0">
+          <tbody>
             <tr v-for="log in auditLogs" :key="log.id">
-              <td class="text-muted">{{ log.timestamp }}</td>
-              <td class="font-medium">{{ log.user }}</td>
-              <td>{{ log.action }}</td>
+              <td>{{ formatDate(log.timestamp) }}</td>
+              <td class="font-medium">{{ log.user_id }}</td>
+              <td><span class="action-badge">{{ log.action }}</span></td>
+              <td class="reg-badge">{{ log.record_reference }}</td>
             </tr>
-          </tbody>
-          <tbody v-else>
-            <tr>
-              <td colspan="3" class="empty-state-cell">No audit records found.</td>
+            <tr v-if="auditLogs.length === 0">
+              <td colspan="4" class="empty-state-cell">No recent audit activity recorded.</td>
             </tr>
           </tbody>
         </table>
@@ -100,107 +119,68 @@ import { ref, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useToast } from '../composables/useToast'
 
-const { getLatestModelMetrics, getAuditLogs } = useApi()
+const { getAnalyticsSummary, getAuditStream } = useApi()
 const { addToast } = useToast()
 
-const reportType = ref('metrics')
-const dateFilter = ref('30')
-const isGenerating = ref(false)
-
-const lastTrained = ref('N/A')
-const totalSamples = ref(0)
-const feedbackCount = ref(0)
-
-const modelMetrics = ref([
-  { name: 'Accuracy', value: 0 },
-  { name: 'Precision', value: 0 },
-  { name: 'Recall', value: 0 },
-  { name: 'F1-Score', value: 0 }
-])
+const summary = ref({})
+const institutionDistribution = ref([])
+const assistanceStats = ref([])
+const mlMetrics = ref({})
 const auditLogs = ref([])
 
-// Helper function to scale fractional metrics (0.0 - 1.0) to percentages (0% - 100%)
-const toPercentage = (val) => {
-  if (val === undefined || val === null) return 0
-  const num = parseFloat(val)
-  const pct = num <= 1.0 ? num * 100 : num
-  return parseFloat(pct.toFixed(1))
-}
-
-const loadData = async () => {
+const fetchAnalyticsData = async () => {
   try {
-    const [metricsRes, logsRes] = await Promise.all([
-      getLatestModelMetrics().catch(err => ({ data: null })),
-      getAuditLogs().catch(err => ({ data: [] }))
+    const [analyticsRes, auditRes] = await Promise.all([
+      getAnalyticsSummary(),
+      getAuditStream()
     ])
 
-    if (metricsRes && metricsRes.data) {
-      const data = metricsRes.data
-      modelMetrics.value = [
-        { name: 'Accuracy', value: toPercentage(data.accuracy) },
-        { name: 'Precision', value: toPercentage(data.precision) },
-        { name: 'Recall', value: toPercentage(data.recall) },
-        { name: 'F1-Score', value: toPercentage(data.f1_score ?? data.f1Score) }
-      ]
-      lastTrained.value = data.last_trained || 'Initial Baseline'
-      totalSamples.value = data.total_samples || 0
-      feedbackCount.value = data.feedback_count || 0
-    }
+    const data = analyticsRes.data
+    summary.value = data.summary || {}
+    institutionDistribution.value = data.institutionDistribution || []
+    assistanceStats.value = data.assistanceStats || []
+    mlMetrics.value = data.mlMetrics || {}
 
-    if (logsRes && logsRes.data) {
-      auditLogs.value = logsRes.data
-    }
+    auditLogs.value = auditRes.data.data || auditRes.data || []
   } catch (error) {
-    addToast('Failed to load report analytics.', 'error')
+    console.error('Failed to load analytics:', error)
+    addToast('Failed to fetch platform analytics.', 'error')
   }
 }
 
-const generateReport = async () => {
-  isGenerating.value = true
-  await loadData()
-  isGenerating.value = false
-  addToast('Report updated successfully.', 'success')
+const getPercentage = (count, total) => {
+  if (!total || total === 0) return 0
+  return Math.min(100, Math.round((count / total) * 100))
 }
 
-// Client-Side Export CSV Implementation
-const exportCSV = () => {
-  let csvContent = 'data:text/csv;charset=utf-8,'
-
-  if (reportType.value === 'metrics') {
-    csvContent += `Report,Duplicate Detection Model Performance Metrics\n`
-    csvContent += `Last Retrained,${lastTrained.value}\n`
-    csvContent += `Total Dataset Records,${totalSamples.value}\n`
-    csvContent += `Human Feedback Ingested,${feedbackCount.value}\n\n`
-    csvContent += 'Metric,Score Percentage\n'
-    modelMetrics.value.forEach(m => {
-      csvContent += `"${m.name}","${m.value}%"\n`
-    })
-  } else {
-    csvContent += 'Timestamp,User,Action Performed\n'
-    auditLogs.value.forEach(l => {
-      csvContent += `"${l.timestamp}","${l.user}","${l.action.replace(/"/g, '""')}"\n`
-    })
-  }
-
-  const encodedUri = encodeURI(csvContent)
-  const link = document.createElement('a')
-  link.setAttribute('href', encodedUri)
-  link.setAttribute('download', `SBMS_${reportType.value}_report.csv`)
-  document.body.appendChild(link)
-  link.click()
-  document.body.removeChild(link)
-
-  addToast('CSV file downloaded successfully.', 'success')
+const formatDate = (dateStr) => {
+  if (!dateStr) return 'N/A'
+  return new Date(dateStr).toLocaleString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+  })
 }
 
-// Print/PDF Export Implementation
-const exportPDF = () => {
-  window.print()
-  addToast('PDF print dialog dispatched.', 'info')
+const exportReportCSV = () => {
+  const headers = 'Metric,Value\n'
+  const rows = [
+    `Total Beneficiaries,${summary.value.totalBeneficiaries || 0}`,
+    `Active Beneficiaries,${summary.value.activeBeneficiaries || 0}`,
+    `Assistance Interventions,${summary.value.totalAssistanceRecords || 0}`,
+    `Duplicate Flags,${summary.value.totalDuplicateFlags || 0}`,
+    `ML Accuracy,${mlMetrics.value.accuracy}`
+  ].join('\n')
+
+  const blob = new Blob([headers + rows], { type: 'text/csv' })
+  const url = window.URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'sbms_platform_analytics_summary.csv'
+  a.click()
+  addToast('Analytics report summary exported.', 'success')
 }
 
 onMounted(() => {
-  loadData()
+  fetchAnalyticsData()
 })
 </script>
 
@@ -212,10 +192,17 @@ onMounted(() => {
   border: 1px solid #f3f4f6;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.02);
   text-align: left;
+  box-sizing: border-box;
+  width: 100%;
 }
 
 .page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   margin-bottom: 25px;
+  flex-wrap: wrap;
+  gap: 15px;
 }
 
 .page-header h2 {
@@ -231,64 +218,13 @@ onMounted(() => {
   font-size: 0.95rem;
 }
 
-.config-card {
-  background: #f9fafb;
-  padding: 25px;
-  border-radius: 16px;
-  border: 1px solid #e5e7eb;
-  margin-bottom: 35px;
-}
-
-.form-row {
-  display: flex;
-  gap: 25px;
-  margin-bottom: 20px;
-}
-
-.form-group {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.form-group label {
-  margin-bottom: 8px;
-  font-weight: 500;
-  color: #4b5563;
-  font-size: 0.9rem;
-}
-
-.custom-input {
-  width: 100%;
-  padding: 10px 16px;
-  box-sizing: border-box;
-  border: 1px solid #d1d5db;
-  border-radius: 10px;
-  background-color: #ffffff;
-  color: #111827;
-  font-family: inherit;
-  font-size: 0.95rem;
-  transition: all 0.2s ease;
-  outline: none;
-}
-
-.custom-input:focus {
-  border-color: #166534;
-  box-shadow: 0 0 0 3px rgba(22, 101, 52, 0.1);
-}
-
-.action-buttons {
-  display: flex;
-  gap: 12px;
-}
-
 .btn {
   padding: 10px 20px;
   font-weight: 600;
   border: none;
   border-radius: 10px;
   cursor: pointer;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   transition: all 0.2s ease;
   font-family: inherit;
 }
@@ -302,163 +238,261 @@ onMounted(() => {
   background-color: #14532d;
 }
 
-.secondary-btn {
-  background-color: #ffffff;
-  border: 1px solid #d1d5db;
-  color: #374151;
+/* KPI Cards Grid */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 20px;
+  margin-bottom: 30px;
 }
 
-.secondary-btn:hover {
-  background-color: #f3f4f6;
-}
-
-.section-title {
-  color: #111827;
-  font-size: 1.1rem;
-  font-weight: 600;
-  margin: 0;
-}
-
-.metrics-section {
-  margin-bottom: 40px;
-}
-
-.metrics-header-row {
+.kpi-card {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 20px;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 15px;
+  flex-direction: column;
 }
 
-.timestamp-badge {
+.kpi-title {
   font-size: 0.85rem;
-  background: #f1f5f9;
-  color: #475569;
-  padding: 4px 12px;
-  border-radius: 6px;
-  font-weight: 500;
-  border: 1px solid #e2e8f0;
+  font-weight: 600;
+  color: #6b7280;
+  margin-bottom: 6px;
 }
 
-.metadata-banner {
-  display: flex;
-  align-items: center;
-  gap: 15px;
+.kpi-value {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: #111827;
+  margin-bottom: 4px;
+}
+
+.kpi-subtext {
+  font-size: 0.8rem;
+  color: #4b5563;
+  font-weight: 500;
+}
+
+.warning-text {
+  color: #b45309;
+}
+
+.highlight-card {
   background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  padding: 12px 20px;
-  border-radius: 10px;
-  margin-bottom: 25px;
-  font-size: 0.9rem;
+  border-color: #bbf7d0;
+}
+
+.highlight-card .kpi-value {
   color: #166534;
 }
 
-.meta-item {
+/* Analytics Distribution Grid */
+.analytics-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+
+@media (max-width: 900px) {
+  .analytics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.chart-card {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 20px;
+}
+
+.card-title-bar h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #111827;
+  margin: 0 0 16px 0;
+}
+
+.distribution-list {
   display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dist-row {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 
-.meta-label {
-  font-weight: 500;
-}
-
-.meta-value {
-  font-weight: 700;
-}
-
-.meta-value.highlight {
-  color: #15803d;
-}
-
-.meta-divider {
-  color: #86efac;
-}
-
-.metrics-grid {
+.dist-info {
   display: flex;
-  flex-direction: column;
-  gap: 18px;
+  justify-content: space-between;
+  font-size: 0.85rem;
 }
 
-.metric-row {
-  display: flex;
-  align-items: center;
-  gap: 20px;
+.dist-name {
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.dist-count {
+  color: #6b7280;
 }
 
 .progress-bar-bg {
-  flex: 1;
-  height: 12px;
-  background-color: #e2e8f0;
-  border-radius: 10px;
+  width: 100%;
+  height: 8px;
+  background: #e5e7eb;
+  border-radius: 4px;
   overflow: hidden;
-  border: 1px solid #cbd5e1;
 }
 
 .progress-bar-fill {
   height: 100%;
-  background-color: #166534;
-  border-radius: 10px;
+  background: #166534;
+  border-radius: 4px;
   transition: width 0.4s ease;
 }
 
-.metric-label {
-  width: 100px;
-  font-weight: 600;
-  color: #374151;
-  font-size: 0.95rem;
+.assistance-fill {
+  background: #2563eb;
 }
 
-.metric-value {
-  width: 55px;
-  text-align: right;
-  font-weight: 700;
-  color: #111827;
+.no-records {
+  text-align: center;
+  color: #6b7280;
+  font-size: 0.9rem;
+  padding: 20px;
 }
 
-.audit-table {
+/* Audit Section */
+.audit-section {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 20px;
+}
+
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.queue-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
+  margin-top: 10px;
 }
 
-.audit-table th {
-  background-color: #f9fafb;
+.queue-table th {
+  background-color: #ffffff;
   color: #6b7280;
-  font-weight: 500;
+  font-weight: 600;
   font-size: 0.85rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
   padding: 12px 15px;
   text-align: left;
   border-bottom: 1px solid #e5e7eb;
 }
 
-.audit-table th:first-child {
-  border-top-left-radius: 8px;
-  border-bottom-left-radius: 8px;
-}
-
-.audit-table th:last-child {
-  border-top-right-radius: 8px;
-  border-bottom-right-radius: 8px;
-}
-
-.audit-table td {
-  padding: 15px;
+.queue-table td {
+  padding: 14px 15px;
   border-bottom: 1px solid #f3f4f6;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   color: #374151;
 }
 
 .font-medium {
-  font-weight: 500;
+  font-weight: 600;
   color: #111827;
+}
+
+.action-badge {
+  background: #eff6ff;
+  color: #1d4ed8;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.reg-badge {
+  background: #ffffff;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: monospace;
+  font-weight: 600;
+  color: #1f2937;
+  border: 1px solid #e5e7eb;
 }
 
 .empty-state-cell {
   text-align: center !important;
-  padding: 40px 20px !important;
-  background-color: #f9fafb;
+  padding: 30px !important;
+  color: #6b7280;
+}
+
+/* Dark Mode Overrides */
+#app-viewport.dark-theme .reports-container.dashboard-panel {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .page-header h2,
+#app-viewport.dark-theme .card-title-bar h3,
+#app-viewport.dark-theme .kpi-value,
+#app-viewport.dark-theme .font-medium,
+#app-viewport.dark-theme .dist-name {
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .page-header .text-muted,
+#app-viewport.dark-theme .kpi-title,
+#app-viewport.dark-theme .kpi-subtext,
+#app-viewport.dark-theme .dist-count {
+  color: #cbd5e1 !important;
+}
+
+#app-viewport.dark-theme .kpi-card,
+#app-viewport.dark-theme .chart-card,
+#app-viewport.dark-theme .audit-section {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+}
+
+#app-viewport.dark-theme .highlight-card {
+  background-color: #064e3b !important;
+  border-color: #047857 !important;
+}
+
+#app-viewport.dark-theme .highlight-card .kpi-value {
+  color: #34d399 !important;
+}
+
+#app-viewport.dark-theme .queue-table th {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #cbd5e1 !important;
+}
+
+#app-viewport.dark-theme .queue-table td {
+  border-bottom-color: #334155 !important;
+  color: #cbd5e1 !important;
+}
+
+#app-viewport.dark-theme .reg-badge {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+#app-viewport.dark-theme .progress-bar-bg {
+  background-color: #334155 !important;
 }
 </style>

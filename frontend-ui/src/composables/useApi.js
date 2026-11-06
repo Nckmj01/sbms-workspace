@@ -79,13 +79,18 @@ export function useApi() {
     })
   }
 
-  // Model Evaluation & Audit Stream
-  const getLatestModelMetrics = async () => {
+  // Reports & Analytics Methods
+  const getAnalyticsSummary = async () => {
+    const client = await createClient()
+    return client.get('/api/reports/analytics')
+  }
+
+  const getModelMetrics = async () => {
     const client = await createClient()
     return client.get('/api/reports/model-metrics')
   }
 
-  const getAuditLogs = async () => {
+  const getAuditStream = async () => {
     const client = await createClient()
     return client.get('/api/reports/audit-stream')
   }
@@ -125,6 +130,21 @@ export function useApi() {
     return client.get(`/api/beneficiaries/affected?${query}`)
   }
 
+  const getAssistanceRecords = async (params = {}) => {
+    const client = await createClient()
+    const query = new URLSearchParams(params).toString()
+    return client.get(`/api/assistance${query ? `?${query}` : ''}`)
+  }
+
+  const recordAssistanceIntervention = async (payload) => {
+    const client = await createClient()
+    return client.post('/api/assistance', payload)
+  }
+
+  const updateAssistanceStatus = async (id, status) => {
+    const client = await createClient()
+    return client.put(`/api/assistance/${id}/status`, { status })
+  }
   return {
     getDashboardMetrics,
     registerBeneficiary,
@@ -135,13 +155,17 @@ export function useApi() {
     getDuplicates,
     resolveDuplicate,
     uploadBatchScan,
-    getLatestModelMetrics,
-    getAuditLogs,
+    getAnalyticsSummary,
+    getModelMetrics,
+    getAuditStream,
     getInstitutions,
     getLocations,
     getBeneficiariesDirectory,
     getBeneficiaryById,
     updateBeneficiary,
-    getAffectedBeneficiaries
+    getAffectedBeneficiaries,
+    getAssistanceRecords,
+    recordAssistanceIntervention,
+    updateAssistanceStatus
   }
 }
