@@ -24,6 +24,9 @@ import {
   faExclamationTriangle,
   faLocationDot,
   faCheckCircle,
+  faHandHoldingDollar,
+  faShieldHalved,
+  faClock
 } from '@fortawesome/free-solid-svg-icons'
 
 library.add(
@@ -44,7 +47,10 @@ library.add(
   faMap,
   faExclamationTriangle,
   faLocationDot,
-  faCheckCircle
+  faCheckCircle,
+  faHandHoldingDollar,
+  faShieldHalved,
+  faClock
 )
 
 const app = createApp(App)

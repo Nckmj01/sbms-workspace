@@ -22,11 +22,7 @@
         <!-- Primary Menu -->
         <p class="menu-label" v-if="!isCollapsed">MENU</p>
         <nav class="sidebar-nav">
-          <router-link to="/" class="nav-item" title="Dashboard">
-            <font-awesome-icon icon="house" class="nav-icon" />
-            <span v-if="!isCollapsed">Dashboard</span>
-          </router-link>
-          <router-link to="/register" class="nav-item" title="Register Beneficiary">
+          <router-link to="/" class="nav-item" title="Register Beneficiary">
             <font-awesome-icon icon="user-plus" class="nav-icon" />
             <span v-if="!isCollapsed">Register</span>
           </router-link>
@@ -45,6 +41,10 @@
           <router-link to="/vulnerabilities" class="nav-item" title="Vulnerability Management">
             <font-awesome-icon icon="exclamation-triangle" class="nav-icon" />
             <span v-if="!isCollapsed">Vulnerabilities</span>
+          </router-link>
+          <router-link to="/assistance-tracking" class="nav-item" title="Assistance Tracking">
+            <font-awesome-icon icon="hand-holding-dollar" class="nav-icon" />
+            <span v-if="!isCollapsed">Assistance</span>
           </router-link>
           <router-link to="/duplicates" class="nav-item" title="Duplicates Queue">
             <font-awesome-icon icon="copy" class="nav-icon" />

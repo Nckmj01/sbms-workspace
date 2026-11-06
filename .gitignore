@@ -7,3 +7,4 @@ node_modules/
 .devin/
 .windsurf/
 start-dev.ps1
+.vscode/

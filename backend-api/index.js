@@ -24,6 +24,7 @@ const feedbackRoutes = require('./routes/feedback');
 const institutionsRoutes = require('./routes/institutions'); 
 const locationsRoutes = require('./routes/locations');
 const assistanceRoutes = require('./routes/assistance');
+const notificationsRoutes = require('./routes/notifications');
 
 // Mount Protected API Routes
 app.use('/api/beneficiaries', checkJwt, registerRoutes);
@@ -32,6 +33,9 @@ app.use('/api/reports', checkJwt, reportsRouter);
 app.use('/api/institutions', checkJwt, institutionsRoutes);
 app.use('/api/locations', checkJwt, locationsRoutes);
 app.use('/api/beneficiaries', checkJwt, assistanceRoutes);
+app.use('/api/assistance', checkJwt, assistanceRoutes);
+app.use('/api/notifications', checkJwt, notificationsRoutes);
+
 
 // Dashboard Summary Metrics Endpoint
 // GET /api/dashboard/metrics in backend-api/index.js
