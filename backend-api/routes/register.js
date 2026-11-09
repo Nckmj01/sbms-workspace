@@ -25,7 +25,7 @@ function getNormalizedLevenshtein(str1, str2) {
 
 const handleRegistration = async (req, res) => {
   try {
-    const {
+    let {
       registration_number,
       full_name,
       national_identification_number,
@@ -34,9 +34,19 @@ const handleRegistration = async (req, res) => {
       location_id
     } = req.body;
 
-    if (!registration_number || !full_name || !national_identification_number) {
+    if (!full_name || !national_identification_number) {
       return res.status(400).json({ error: "Missing required registration attributes." });
     }
+
+    // Auto-generate Registration Number if not passed from frontend
+    if (!registration_number) {
+      const year = new Date().getFullYear();
+      const randomSeq = Math.floor(1000 + Math.random() * 9000);
+      registration_number = `STR-${year}-${randomSeq}`;
+    }
+
+    // Ensure national ID is stored clean (digits only)
+    const cleanNationalID = String(national_identification_number).replace(/\D/g, '');
 
     // Resolve location_id from selected institution if not explicitly passed
     let finalLocationId = location_id ? parseInt(location_id, 10) : null;
@@ -52,7 +62,7 @@ const handleRegistration = async (req, res) => {
     for (const student of existingStudents) {
       const name_jaro = jaroWinkler(full_name.toLowerCase(), student.full_name.toLowerCase());
       const id_levenshtein = getNormalizedLevenshtein(
-        national_identification_number,
+        cleanNationalID,
         student.national_identification_number
       );
 
@@ -120,7 +130,7 @@ const handleRegistration = async (req, res) => {
       data: {
         registration_number,
         full_name,
-        national_identification_number,
+        national_identification_number: cleanNationalID,
         date_of_birth: date_of_birth ? new Date(date_of_birth) : null,
         institution_id: parseInt(institution_id, 10) || 101,
         location_id: finalLocationId
@@ -141,6 +151,47 @@ const handleRegistration = async (req, res) => {
 
 router.post('/', checkJwt, authorizeRoles('System Admin', 'Registration Officer'), handleRegistration);
 router.post('/register', checkJwt, authorizeRoles('System Admin', 'Registration Officer'), handleRegistration);
+
+// NEW: Institution Onboarding Route (With Address & Coordinates Support)
+router.post('/institution', checkJwt, authorizeRoles('System Admin', 'Registration Officer', 'Institution Admin'), async (req, res) => {
+  try {
+    let { name, code, type, contact_email, address, latitude, longitude, location_id } = req.body;
+
+    if (!name) {
+      return res.status(400).json({ error: "Institution name is required." });
+    }
+
+    // Auto-generate code if missing
+    if (!code) {
+      const words = name.trim().split(/\s+/);
+      const initials = words.map(w => w[0].toUpperCase()).join('').slice(0, 3);
+      const randomNum = Math.floor(100 + Math.random() * 900);
+      code = `${initials}-${randomNum}`;
+    }
+
+    const newInstitution = await prisma.institution.create({
+      data: {
+        name,
+        code,
+        type: type || 'University',
+        contact_email: contact_email || null,
+        address: address || null,
+        latitude: latitude ? parseFloat(latitude) : null,
+        longitude: longitude ? parseFloat(longitude) : null,
+        location_id: location_id ? parseInt(location_id, 10) : null
+      }
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Institution onboarded successfully.",
+      data: newInstitution
+    });
+  } catch (error) {
+    console.error('Institution onboarding error:', error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
 
 router.get('/directory', checkJwt, authorizeRoles('System Admin', 'Registration Officer', 'Institution Admin'), maskSensitiveData, async (req, res) => {
   try {

@@ -27,6 +27,9 @@ model Institution {
   name          String
   code          String    @unique
   type          String?   // University, Secondary School, etc.
+  address       String?   // Physical campus address
+  latitude      Float?    // GPS Latitude
+  longitude     Float?    // GPS Longitude
   location_id   Int?
   location      Location? @relation(fields: [location_id], references: [id])
   contact_email String?
