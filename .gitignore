@@ -8,3 +8,12 @@ node_modules/
 .windsurf/
 start-dev.ps1
 .vscode/
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.pkl
+*.joblib
+!ml-service/sbms_random_forest_model.pkl
+!ml-service/triage_xgboost_pipeline.pkl

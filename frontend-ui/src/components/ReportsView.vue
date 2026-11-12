@@ -43,11 +43,22 @@
 
       <div class="kpi-card highlight-card">
         <div class="kpi-top">
-          <span class="kpi-title">ML Model Accuracy</span>
-          <span class="kpi-badge success">Active Model</span>
+          <span class="kpi-title">Duplicate Model Accuracy</span>
+          <span class="kpi-badge success">Random Forest</span>
         </div>
-        <div class="kpi-value">{{ mlMetrics.accuracy || '94.2%' }}</div>
-        <div class="kpi-subtext">F1-Score: {{ mlMetrics.f1Score || '0.91' }}</div>
+        <div class="kpi-value">{{ formatMetric(mlMetrics?.duplicate?.accuracy) }}</div>
+        <div class="kpi-subtext">Precision {{ formatMetric(mlMetrics?.duplicate?.precision) }} · Recall {{ formatMetric(mlMetrics?.duplicate?.recall) }} · F1 {{ formatMetric(mlMetrics?.duplicate?.f1) }}</div>
+        <div class="kpi-subtext">Held-out test samples: {{ mlMetrics?.duplicate?.testSamples ?? 'Unavailable' }}</div>
+      </div>
+
+      <div class="kpi-card highlight-card">
+        <div class="kpi-top">
+          <span class="kpi-title">Triage Model Accuracy</span>
+          <span class="kpi-badge success">XGBoost</span>
+        </div>
+        <div class="kpi-value">{{ formatMetric(mlMetrics?.triage?.accuracy) }}</div>
+        <div class="kpi-subtext">Macro F1 {{ formatMetric(mlMetrics?.triage?.macroF1) }} · Weighted F1 {{ formatMetric(mlMetrics?.triage?.weightedF1) }}</div>
+        <div class="kpi-subtext">Held-out test samples: {{ mlMetrics?.triage?.testSamples ?? 'Unavailable' }}</div>
       </div>
     </div>
 
@@ -171,7 +182,7 @@ const { addToast } = useToast()
 const summary = ref({})
 const institutionDistribution = ref([])
 const assistanceStats = ref([])
-const mlMetrics = ref({})
+const mlMetrics = ref(null)
 const auditLogs = ref([])
 
 // Vibrant color palette for the Pie/Donut Chart
@@ -188,7 +199,7 @@ const fetchAnalyticsData = async () => {
     summary.value = data.summary || {}
     institutionDistribution.value = data.institutionDistribution || []
     assistanceStats.value = data.assistanceStats || []
-    mlMetrics.value = data.mlMetrics || {}
+    mlMetrics.value = data.mlMetrics || null
 
     auditLogs.value = auditRes.data.data || auditRes.data || []
   } catch (error) {
@@ -201,6 +212,8 @@ const getPercentage = (count, total) => {
   if (!total || total === 0) return 0
   return Math.min(100, Math.round((count / total) * 100))
 }
+
+const formatMetric = (value) => Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : 'Unavailable'
 
 // Compute SVG SVG dashoffset & dasharray for VueStrata Donut Chart style
 const chartSlices = computed(() => {
@@ -239,7 +252,15 @@ const exportReportCSV = () => {
     `Active Beneficiaries,${summary.value.activeBeneficiaries || 0}`,
     `Assistance Interventions,${summary.value.totalAssistanceRecords || 0}`,
     `Duplicate Flags,${summary.value.totalDuplicateFlags || 0}`,
-    `ML Accuracy,${mlMetrics.value.accuracy || '94.2%'}`
+    `Duplicate model accuracy,${formatMetric(mlMetrics.value?.duplicate?.accuracy)}`,
+    `Duplicate model precision,${formatMetric(mlMetrics.value?.duplicate?.precision)}`,
+    `Duplicate model recall,${formatMetric(mlMetrics.value?.duplicate?.recall)}`,
+    `Duplicate model F1,${formatMetric(mlMetrics.value?.duplicate?.f1)}`,
+    `Duplicate test samples,${mlMetrics.value?.duplicate?.testSamples ?? 'Unavailable'}`,
+    `Triage model accuracy,${formatMetric(mlMetrics.value?.triage?.accuracy)}`,
+    `Triage model macro F1,${formatMetric(mlMetrics.value?.triage?.macroF1)}`,
+    `Triage model weighted F1,${formatMetric(mlMetrics.value?.triage?.weightedF1)}`,
+    `Triage test samples,${mlMetrics.value?.triage?.testSamples ?? 'Unavailable'}`
   ].join('\n')
 
   const blob = new Blob([headers + rows], { type: 'text/csv' })

@@ -161,11 +161,12 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useToast } from '../composables/useToast'
+import { loadUserPreferences } from '../composables/useUserPreferences'
 
 const { getDuplicates, resolveDuplicate, uploadBatchScan } = useApi()
 const { addToast } = useToast()
 
-const filterScore = ref('all')
+const filterScore = ref(loadUserPreferences().defaultDuplicateThreshold)
 const queue = ref([])
 const selectedItem = ref(null)
 

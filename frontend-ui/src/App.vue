@@ -1,5 +1,8 @@
 <template>
   <div id="app-viewport" :class="{ 'dark-theme': isDarkMode }">
+    <!-- Global Toast Notifications Container -->
+    <ToastNotification />
+
     <!-- Public Unauthenticated Landing View -->
     <router-view v-if="isPublicRoute" />
 
@@ -70,6 +73,7 @@
 import { ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuth0 } from '@auth0/auth0-vue'
+import ToastNotification from './components/ToastNotification.vue'
 
 const route = useRoute()
 const auth0 = useAuth0()

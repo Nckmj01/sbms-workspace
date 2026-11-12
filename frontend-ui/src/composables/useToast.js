@@ -1,29 +1,24 @@
-import { reactive } from 'vue'
+import { ref } from 'vue'
 
-const state = reactive({
-    toasts: []
-})
+const toasts = ref([])
 
 export function useToast() {
-    const addToast = (message, type = 'info', duration = 4000) => {
-        const id = Date.now() + Math.random()
-        state.toasts.push({ id, message, type })
+  const addToast = (message, type = 'info', duration = 4000) => {
+    const id = Date.now() + Math.random()
+    toasts.value.push({ id, message, type })
 
-        setTimeout(() => {
-            removeToast(id)
-        }, duration)
-    }
+    setTimeout(() => {
+      removeToast(id)
+    }, duration)
+  }
 
-    const removeToast = (id) => {
-        const index = state.toasts.findIndex(t => t.id === id)
-        if (index !== -1) {
-            state.toasts.splice(index, 1)
-        }
-    }
+  const removeToast = (id) => {
+    toasts.value = toasts.value.filter(t => t.id !== id)
+  }
 
-    return {
-        toasts: state.toasts,
-        addToast,
-        removeToast
-    }
+  return {
+    toasts,
+    addToast,
+    removeToast
+  }
 }

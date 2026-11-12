@@ -1,75 +1,192 @@
+from pathlib import Path
+import json
+import subprocess
+import joblib
+import pandas as pd
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
-from pathlib import Path
-import pandas as pd
-import joblib
-import subprocess
+
+from triage_engine import TriageEngine
+from shap_explainer import ShapExplainer
 
 app = FastAPI(
     title="SBMS ML Service",
-    description="Duplicate Detection and Beneficiary Priority Scoring",
-    version="1.0.0"
+    description="Duplicate Detection and Automated Flood Triage Intelligence",
+    version="2.0.0"
 )
 
-# Resolve paths relative to the current file
+# Resolve model paths relative to the script directory
 BASE_DIR = Path(__file__).resolve().parent
 DUPLICATE_MODEL_PATH = BASE_DIR / "sbms_random_forest_model.pkl"
-PRIORITY_MODEL_PATH = BASE_DIR / "priority_scoring_pipeline.pkl"
+TRIAGE_MODEL_PATH = BASE_DIR / "triage_xgboost_pipeline.pkl"
+METRICS_DIR = BASE_DIR / "model_metrics"
+DUPLICATE_METRICS_PATH = METRICS_DIR / "duplicate_model_metrics.json"
+TRIAGE_METRICS_PATH = METRICS_DIR / "triage_model_metrics.json"
 
 duplicate_model = None
-priority_pipeline = None
+triage_engine = None
+shap_explainer = None
+
+
+def load_required_model(path: Path, model_name: str):
+    """Load a required model artifact and fail startup with an actionable error."""
+    if not path.is_file():
+        raise RuntimeError(f"Required {model_name} artifact is missing: {path}")
+
+    try:
+        return joblib.load(path)
+    except Exception as exc:
+        raise RuntimeError(f"Could not load {model_name} artifact at {path}: {exc}") from exc
+
 
 @app.on_event("startup")
 async def load_models():
-    """Load models and preprocessing artefacts at startup, not on every prediction[cite: 24]."""
-    global duplicate_model, priority_pipeline
-    try:
-        if DUPLICATE_MODEL_PATH.exists():
-            duplicate_model = joblib.load(DUPLICATE_MODEL_PATH)
-        if PRIORITY_MODEL_PATH.exists():
-            priority_pipeline = joblib.load(PRIORITY_MODEL_PATH)
-    except Exception as e:
-        print(f"Failed to load models: {e}")
+    """Load model pipelines into memory at service startup."""
+    global duplicate_model, triage_engine, shap_explainer
 
-# Request Validation Schemas[cite: 24]
+    duplicate_model = load_required_model(DUPLICATE_MODEL_PATH, "duplicate detection model")
+    triage_engine = TriageEngine(TRIAGE_MODEL_PATH)
+    shap_explainer = ShapExplainer(triage_engine.model, TriageEngine.FEATURE_COLS)
+    print("Duplicate detection and triage model artifacts loaded successfully.")
+
+
+# Request validation schemas
 class DuplicateRequest(BaseModel):
     name_jaro_winkler: float = Field(..., ge=0.0, le=1.0)
     national_id_levenshtein: float = Field(..., ge=0.0, le=1.0)
+    dob_similarity: float = Field(default=0.5, ge=0.0, le=1.0)
 
-class PriorityRequest(BaseModel):
-    age: int = Field(..., ge=0, le=120)
+
+class TriageRequest(BaseModel):
+    income_index: int = Field(..., ge=1, le=5, description="HEF Band 1 to 5")
+    is_informal_settlement: int = Field(..., ge=0, le=1)
+    bursary_dependence: int = Field(..., ge=0, le=3)
+    commute_distance_km: float = Field(..., ge=0.0)
+    displacement_history: int = Field(..., ge=0)
+    elevation_dem: float = Field(..., description="Elevation in meters")
+    distance_to_river_m: float = Field(..., ge=0.0)
+    is_flood_zone: int = Field(..., ge=0, le=1)
+    rainfall_mm: float = Field(..., ge=0.0)
     assistance_history_count: int = Field(..., ge=0)
-    category: str = Field(..., pattern="^(Student|Staff|Community)$")
 
+
+# Service Endpoints
 @app.get("/health")
 async def health_check():
-    """Lightweight endpoint to report readiness[cite: 24]."""
-    if duplicate_model is None or priority_pipeline is None:
-        raise HTTPException(status_code=503, detail="Models not fully loaded")
-    return {"status": "healthy", "duplicate_model": "loaded", "priority_pipeline": "loaded"}
+    models = {
+        "duplicate_model": "loaded" if duplicate_model is not None else "unavailable",
+        "triage_engine": "loaded" if triage_engine is not None else "unavailable"
+    }
+    if any(status != "loaded" for status in models.values()):
+        raise HTTPException(status_code=503, detail={"status": "not_ready", "models": models})
+    return {"status": "healthy", **models}
+
+
+@app.get("/metrics")
+async def evaluation_metrics():
+    """Return final held-out evaluation metrics saved by the training notebooks."""
+    try:
+        with DUPLICATE_METRICS_PATH.open(encoding="utf-8") as metrics_file:
+            duplicate_raw = json.load(metrics_file)
+        with TRIAGE_METRICS_PATH.open(encoding="utf-8") as metrics_file:
+            triage_raw = json.load(metrics_file)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=503, detail=f"Evaluation metrics are unavailable: {exc}") from exc
+
+    duplicate = duplicate_raw.get("final_test_evaluation", {})
+    duplicate_cm = duplicate.get("Confusion_Matrix", [])
+    duplicate_samples = sum(sum(row) for row in duplicate_cm)
+    triage = triage_raw.get("metrics", {})
+    return {
+        "duplicate": {
+            "model": "Random Forest",
+            "evaluationSplit": "stratified held-out test set",
+            "testSamples": duplicate_raw.get("test_sample_count", duplicate_samples),
+            "accuracy": duplicate.get("Accuracy"),
+            "precision": duplicate.get("Precision"),
+            "recall": duplicate.get("Recall"),
+            "f1": duplicate.get("F1-Score"),
+            "confusionMatrix": duplicate_cm,
+            "featureImportances": duplicate.get("Feature_Importances", {}),
+        },
+        "triage": {
+            "model": "XGBoost",
+            "runId": triage_raw.get("run_id"),
+            "evaluationTimestamp": triage_raw.get("evaluation_timestamp"),
+            "evaluationSplit": "stratified held-out test set",
+            "testSamples": triage_raw.get("test_sample_count", int(triage_raw.get("classification_report", {}).get("weighted avg", {}).get("support", 0))),
+            "accuracy": triage.get("accuracy"),
+            "macroF1": triage.get("macro_f1"),
+            "weightedF1": triage.get("weighted_f1"),
+            "classificationReport": triage_raw.get("classification_report", {}),
+            "confusionMatrix": triage_raw.get("confusion_matrix", []),
+        },
+    }
+
 
 @app.post("/predict/duplicate")
 async def predict_duplicate(req: DuplicateRequest):
     if duplicate_model is None:
         raise HTTPException(status_code=503, detail="Duplicate model unavailable")
     
-    # Random Forest expects a 2D array
-    features = [[req.name_jaro_winkler, req.national_id_levenshtein]]
+    # Use the model's recorded feature contract so both current and legacy models work.
+    supported_features = {
+        "name_jaro_winkler": req.name_jaro_winkler,
+        "national_id_levenshtein": req.national_id_levenshtein,
+        "dob_similarity": req.dob_similarity,
+    }
+    model_features = list(getattr(duplicate_model, "feature_names_in_", []))
+    if not model_features:
+        feature_count = getattr(duplicate_model, "n_features_in_", 2)
+        model_features = ["name_jaro_winkler", "national_id_levenshtein", "dob_similarity"][:feature_count]
+    missing_features = [name for name in model_features if name not in supported_features]
+    if missing_features:
+        raise HTTPException(status_code=500, detail=f"Duplicate model has unsupported input features: {missing_features}")
+
+    features = pd.DataFrame([{name: supported_features[name] for name in model_features}])
+
     prediction = duplicate_model.predict(features)[0]
-    probability = duplicate_model.predict_proba(features)[0][1]
-    
+    probabilities = duplicate_model.predict_proba(features)[0]
+    classes = list(getattr(duplicate_model, "classes_", range(len(probabilities))))
+    duplicate_class_index = classes.index(1) if 1 in classes else int(prediction)
+    probability = probabilities[duplicate_class_index]
     return {
         "is_duplicate": bool(prediction),
         "duplicate_probability": float(probability),
-        "model_version": "RandomForest_v1"
+        "model_version": f"RandomForest_{len(model_features)}feature_v1"
+    }
+
+
+@app.post("/predict/triage")
+async def predict_triage(req: TriageRequest):
+    """Predicts humanitarian triage tier using dual-layered XGBoost model."""
+    if triage_engine is None:
+        raise HTTPException(status_code=503, detail="Triage engine is unavailable. Ensure model artifact is present.")
+
+    feature_dict = req.dict()
+    result = triage_engine.predict(feature_dict)
+    return result
+
+
+@app.post("/explain/triage")
+async def explain_triage(req: TriageRequest):
+    """Generates per-instance SHAP feature contributions and justification for the triage assessment."""
+    if triage_engine is None or shap_explainer is None:
+        raise HTTPException(status_code=503, detail="Triage engine or SHAP explainer is unavailable.")
+
+    feature_dict = req.dict()
+    prediction_result = triage_engine.predict(feature_dict)
+    explanation = shap_explainer.explain_instance(feature_dict, prediction_result["tier"])
+
+    return {
+        **prediction_result,
+        **explanation
     }
 
 
 @app.post("/api/ml/retrain/duplicate")
 async def trigger_duplicate_retrain():
-    """Trigger the standalone active learning retraining script safely in the background."""
     try:
-        # Run retrain.py as a subprocess so it doesn't block FastAPI
         result = subprocess.run(
             ["python", "retrain.py"],
             capture_output=True,
@@ -82,28 +199,4 @@ async def trigger_duplicate_retrain():
             "output": result.stdout
         }
     except subprocess.CalledProcessError as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Retraining script failed: {e.stderr}"
-        )
-
-@app.post("/predict/priority")
-async def predict_priority(req: PriorityRequest):
-    if priority_pipeline is None:
-        raise HTTPException(status_code=503, detail="Priority model unavailable")
-        
-    # The pipeline requires a DataFrame with column names matching the OneHotEncoder[cite: 12]
-    features = pd.DataFrame([{
-        "age": req.age,
-        "assistance_history_count": req.assistance_history_count,
-        "category": req.category
-    }])
-    
-    prediction = priority_pipeline.predict(features)[0]
-    priority_map = {0: "Low", 1: "Medium", 2: "High"}
-    
-    return {
-        "priority_score": int(prediction),
-        "priority_label": priority_map.get(int(prediction), "Unknown"),
-        "model_version": "GradientBoosting_Pipeline_v1"
-    }
+        raise HTTPException(status_code=500, detail=f"Retraining script failed: {e.stderr}")

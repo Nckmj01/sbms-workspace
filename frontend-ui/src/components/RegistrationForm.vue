@@ -4,24 +4,19 @@
     <div class="page-header">
       <div class="header-titles">
         <h2>Registration</h2>
-        <p class="text-muted">Register new student beneficiaries or onboard educational institutions into the SBMS platform.</p>
+        <p class="text-muted">Register new student beneficiaries or onboard educational institutions into the SBMS
+          platform.</p>
       </div>
 
       <!-- Vuestrata Segmented Tabs Track -->
       <div class="vuestrata-tabs-track">
-        <button 
-          @click="activeForm = 'beneficiary'" 
-          :class="['vuestrata-tab-btn', { active: activeForm === 'beneficiary' }]"
-          type="button"
-        >
+        <button @click="activeForm = 'beneficiary'"
+          :class="['vuestrata-tab-btn', { active: activeForm === 'beneficiary' }]" type="button">
           <font-awesome-icon icon="user-plus" class="tab-icon" />
           <span>Beneficiary Registration</span>
         </button>
-        <button 
-          @click="activeForm = 'institution'" 
-          :class="['vuestrata-tab-btn', { active: activeForm === 'institution' }]"
-          type="button"
-        >
+        <button @click="activeForm = 'institution'"
+          :class="['vuestrata-tab-btn', { active: activeForm === 'institution' }]" type="button">
           <font-awesome-icon icon="building-columns" class="tab-icon" />
           <span>Onboard Institution</span>
         </button>
@@ -29,7 +24,8 @@
     </div>
 
     <!-- FORM 1: Beneficiary Registration -->
-    <form v-if="activeForm === 'beneficiary'" @submit.prevent="submitBeneficiaryRegistration" class="vuestrata-form-card">
+    <form v-if="activeForm === 'beneficiary'" @submit.prevent="submitBeneficiaryRegistration"
+      class="vuestrata-form-card">
       <div class="form-section-header">
         <h3>Beneficiary Profile Details</h3>
         <span class="section-tag">Registration Number will be auto-generated</span>
@@ -41,18 +37,14 @@
           <label class="form-label">Registration Number</label>
           <div class="input-wrapper">
             <font-awesome-icon icon="address-book" class="input-icon" />
-            <input 
-              :value="benRegNoPreview" 
-              type="text" 
-              disabled 
-              class="custom-input with-icon disabled-input" 
-            />
+            <input :value="benRegNoPreview" type="text" disabled class="custom-input with-icon disabled-input" />
           </div>
         </div>
 
         <div class="form-group full-width">
           <label class="form-label">Full Name <span class="required">*</span></label>
-          <input v-model="benData.full_name" type="text" placeholder="First Name and Last Name" required class="custom-input" />
+          <input v-model="benData.full_name" type="text" placeholder="First Name and Last Name" required
+            class="custom-input" />
         </div>
 
         <!-- National ID Input with Integrated Prefix Badge -->
@@ -60,15 +52,8 @@
           <label class="form-label">National ID Number <span class="required">*</span></label>
           <div class="id-input-container">
             <span class="id-prefix-badge">ID-</span>
-            <input 
-              v-model="benData.national_identification_number" 
-              type="text" 
-              placeholder="12345678" 
-              pattern="[0-9]*"
-              @input="filterDigitsOnly"
-              required 
-              class="custom-input id-input" 
-            />
+            <input v-model="benData.national_identification_number" type="text" placeholder="12345678" pattern="[0-9]*"
+              @input="filterDigitsOnly" required class="custom-input id-input" />
           </div>
         </div>
 
@@ -76,19 +61,14 @@
         <div class="form-group">
           <label class="form-label">Date of Birth <span class="required">*</span></label>
           <div class="input-wrapper">
-            <input 
-              v-model="benData.date_of_birth" 
-              type="date" 
-              :max="maxDate" 
-              required 
-              class="custom-input styled-date-input" 
-            />
+            <input v-model="benData.date_of_birth" type="date" :max="maxDate" required
+              class="custom-input styled-date-input" />
           </div>
         </div>
 
         <div class="form-group">
           <label class="form-label">Assigned Institution <span class="required">*</span></label>
-          <select v-model.number="benData.institution_id" @change="onInstitutionChange" required class="custom-select">
+          <select v-model.number="benData.institution_id" required class="custom-select">
             <option disabled value="">Select Institution</option>
             <option v-for="inst in institutions" :key="inst.id" :value="inst.id">
               {{ inst.name }} ({{ inst.code }})
@@ -97,12 +77,43 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">Geographical Location <span class="required">*</span></label>
-          <select v-model.number="benData.location_id" disabled required class="custom-select disabled-input">
-            <option disabled value="">Select Location (County / Ward)</option>
+          <label class="form-label">Residential Ward / Sub-location <span class="required">*</span></label>
+          <select v-model.number="benData.location_id" required class="custom-select">
+            <option disabled value="">Select Residence (e.g., Mukuru, Mathare, South C)</option>
             <option v-for="loc in locations" :key="loc.id" :value="loc.id">
-              {{ loc.county }} - {{ loc.sub_county }} ({{ loc.ward }})
+              {{ loc.ward }} ({{ loc.sub_county }}) - {{ loc.community || loc.county }}
             </option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">HEF Funding Band <span class="required">*</span></label>
+          <select v-model.number="benData.income_index" required class="custom-select">
+            <option :value="1">Band 1: Extreme Need (&lt; KSh 5,999/mo)</option>
+            <option :value="2">Band 2: Low Income (KSh 5,999 - 23,670/mo)</option>
+            <option :value="3">Band 3: Lower-Middle (KSh 23,671 - 70,000/mo)</option>
+            <option :value="4">Band 4: Middle Income (KSh 70,001 - 119,999/mo)</option>
+            <option :value="5">Band 5: Stable Income (&gt; KSh 120,000/mo)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Bursary Dependence Level <span class="required">*</span></label>
+          <select v-model.number="benData.bursary_dependence" required class="custom-select">
+            <option :value="0">None (Self-Sponsored)</option>
+            <option :value="1">Partial Bursary (Tuition top-up)</option>
+            <option :value="2">Full Bursary (Complete academic grant)</option>
+            <option :value="3">Emergency Need (Upkeep & relocation required)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Prior Flood Displacements</label>
+          <select v-model.number="benData.displacement_history" class="custom-select">
+            <option :value="0">0 events (Never displaced)</option>
+            <option :value="1">1 event (Displaced previously)</option>
+            <option :value="2">2 events (Recurrent exposure)</option>
+            <option :value="3">3+ events (Chronic disaster zone)</option>
           </select>
         </div>
       </div>
@@ -127,22 +138,13 @@
           <label class="form-label">Institution Name & Campus Search <span class="required">*</span></label>
           <div class="input-wrapper search-autocomplete-wrapper">
             <font-awesome-icon icon="building-columns" class="input-icon text-green" />
-            <input 
-              v-model="instData.name" 
-              @input="searchNominatimPlaces" 
-              type="text" 
-              placeholder="Search institution name or campus (e.g., Strathmore University)..." 
-              required 
-              class="custom-input with-icon" 
-            />
+            <input v-model="instData.name" @input="searchNominatimPlaces" type="text"
+              placeholder="Search institution name or campus (e.g., Strathmore University)..." required
+              class="custom-input with-icon" />
 
             <!-- Autocomplete Dropdown List -->
             <ul v-if="placeSuggestions.length > 0" class="nominatim-dropdown">
-              <li 
-                v-for="(place, index) in placeSuggestions" 
-                :key="index" 
-                @click="selectNominatimPlace(place)"
-              >
+              <li v-for="(place, index) in placeSuggestions" :key="index" @click="selectNominatimPlace(place)">
                 <strong>{{ place.display_name.split(',')[0] }}</strong>
                 <small>{{ place.display_name }}</small>
               </li>
@@ -171,7 +173,8 @@
 
         <div class="form-group full-width">
           <label class="form-label">Contact Email <span class="required">*</span></label>
-          <input v-model="instData.contact_email" type="email" placeholder="administration@institution.ac.ke" required class="custom-input" />
+          <input v-model="instData.contact_email" type="email" placeholder="administration@institution.ac.ke" required
+            class="custom-input" />
         </div>
 
         <div class="form-group full-width">
@@ -236,7 +239,10 @@ const benData = reactive({
   national_identification_number: '',
   date_of_birth: '',
   institution_id: '',
-  location_id: ''
+  location_id: '',
+  income_index: 3,
+  bursary_dependence: 1,
+  displacement_history: 0
 })
 
 const instData = reactive({
@@ -290,7 +296,7 @@ const selectNominatimPlace = (place) => {
   // Auto-detect and lock matching Kenyan County location ID
   if (place.address && (place.address.county || place.address.state)) {
     const rawCounty = (place.address.county || place.address.state).replace('County', '').trim()
-    const matchedLoc = locations.value.find(l => 
+    const matchedLoc = locations.value.find(l =>
       l.county.toLowerCase().includes(rawCounty.toLowerCase())
     )
     if (matchedLoc) {
@@ -313,13 +319,6 @@ onMounted(async () => {
   }
 })
 
-const onInstitutionChange = () => {
-  const selected = institutions.value.find(inst => inst.id === benData.institution_id)
-  if (selected && selected.location_id) {
-    benData.location_id = selected.location_id
-  }
-}
-
 const submitBeneficiaryRegistration = async () => {
   isLoading.value = true
   responseMessage.value = ''
@@ -331,7 +330,10 @@ const submitBeneficiaryRegistration = async () => {
       national_identification_number: benData.national_identification_number.trim(),
       date_of_birth: benData.date_of_birth,
       institution_id: parseInt(benData.institution_id, 10),
-      location_id: parseInt(benData.location_id, 10)
+      location_id: parseInt(benData.location_id, 10),
+      income_index: benData.income_index,
+      bursary_dependence: benData.bursary_dependence,
+      displacement_history: benData.displacement_history
     })
 
     if (response.status === 201) {
@@ -343,6 +345,9 @@ const submitBeneficiaryRegistration = async () => {
       benData.date_of_birth = ''
       benData.institution_id = ''
       benData.location_id = ''
+      benData.income_index = 3
+      benData.bursary_dependence = 1
+      benData.displacement_history = 0
     } else if (response.status === 202) {
       responseType.value = 'warning'
       const confidencePct = response.data.confidence ? (response.data.confidence * 100).toFixed(0) : '0'
@@ -595,7 +600,8 @@ const submitInstitutionRegistration = async () => {
   color: #22c55e !important;
 }
 
-.custom-input, .custom-select {
+.custom-input,
+.custom-select {
   width: 100%;
   padding: 10px 14px;
   box-sizing: border-box;
@@ -620,7 +626,8 @@ const submitInstitutionRegistration = async () => {
   color: #f8fafc;
 }
 
-.custom-input:focus, .custom-select:focus {
+.custom-input:focus,
+.custom-select:focus {
   border-color: #166534;
   box-shadow: 0 0 0 3px rgba(22, 101, 52, 0.15);
 }
@@ -632,7 +639,10 @@ const submitInstitutionRegistration = async () => {
 }
 
 /* Autocomplete Dropdown Styling */
-.search-autocomplete-wrapper { position: relative; }
+.search-autocomplete-wrapper {
+  position: relative;
+}
+
 .nominatim-dropdown {
   position: absolute;
   top: 100%;
@@ -664,30 +674,115 @@ const submitInstitutionRegistration = async () => {
   border-bottom: 1px solid #f1f5f9;
 }
 
-#app-viewport.dark-theme .nominatim-dropdown li { border-bottom-color: rgba(255, 255, 255, 0.05); }
-.nominatim-dropdown li:hover { background: #f8fafc; }
-#app-viewport.dark-theme .nominatim-dropdown li:hover { background: rgba(255, 255, 255, 0.05); }
+#app-viewport.dark-theme .nominatim-dropdown li {
+  border-bottom-color: rgba(255, 255, 255, 0.05);
+}
 
-.nominatim-dropdown small { color: #64748b; font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#app-viewport.dark-theme .nominatim-dropdown small { color: #94a3b8; }
+.nominatim-dropdown li:hover {
+  background: #f8fafc;
+}
 
-.styled-date-input::-webkit-calendar-picker-indicator { cursor: pointer; filter: opacity(0.6); }
-#app-viewport.dark-theme .styled-date-input::-webkit-calendar-picker-indicator { filter: invert(1) opacity(0.7); }
+#app-viewport.dark-theme .nominatim-dropdown li:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
 
-.geo-tag { font-size: 0.75rem; color: #166534; margin-top: 4px; }
-#app-viewport.dark-theme .geo-tag { color: #22c55e; }
+.nominatim-dropdown small {
+  color: #64748b;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
-.disabled-input { background-color: #f1f5f9; color: #64748b; cursor: not-allowed; }
-#app-viewport.dark-theme .disabled-input { background-color: #334155; color: #94a3b8; }
+#app-viewport.dark-theme .nominatim-dropdown small {
+  color: #94a3b8;
+}
 
-.form-actions { display: flex; justify-content: flex-end; margin-top: 18px; }
-.btn { padding: 10px 24px; border-radius: 8px; font-weight: 700; cursor: pointer; border: none; font-size: 0.9rem; }
-.primary-btn { background: #166534; color: white; }
-.primary-btn:hover { background: #15803d; }
-.primary-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.styled-date-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  filter: opacity(0.6);
+}
 
-.alert-banner { margin-top: 14px; padding: 12px 16px; border-radius: 8px; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.88rem; }
-.alert-banner.success { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
-.alert-banner.warning { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
-.alert-banner.error { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+#app-viewport.dark-theme .styled-date-input::-webkit-calendar-picker-indicator {
+  filter: invert(1) opacity(0.7);
+}
+
+.geo-tag {
+  font-size: 0.75rem;
+  color: #166534;
+  margin-top: 4px;
+}
+
+#app-viewport.dark-theme .geo-tag {
+  color: #22c55e;
+}
+
+.disabled-input {
+  background-color: #f1f5f9;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+#app-viewport.dark-theme .disabled-input {
+  background-color: #334155;
+  color: #94a3b8;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+.btn {
+  padding: 10px 24px;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+  font-size: 0.9rem;
+}
+
+.primary-btn {
+  background: #166534;
+  color: white;
+}
+
+.primary-btn:hover {
+  background: #15803d;
+}
+
+.primary-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.alert-banner {
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+
+.alert-banner.success {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.alert-banner.warning {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.alert-banner.error {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
 </style>

@@ -8,18 +8,22 @@ datasource db {
 }
 
 model Location {
-  id          Int      @id @default(autoincrement())
-  county      String
-  sub_county  String
-  ward        String
-  risk_level  String   @default("Low") // "High", "Medium", "Low"
-  community   String?
-  coordinates String?
+  id                  Int      @id @default(autoincrement())
+  county              String
+  sub_county          String
+  ward                String
+  risk_level          String   @default("Low") // "High", "Medium", "Low"
+  community           String?
+  coordinates         String?
+  elevation_dem       Float?   // Elevation in meters above sea level (SRTM DEM)
+  distance_to_river_m Float?   // Distance in meters to nearest tributary/river basin
+  is_flood_zone       Boolean  @default(false) // Ground-truth flood polygon flag (UNOSAT)
+  rainfall_avg_mm     Float?   // Historical/live precipitation baseline (CHIRPS)
 
   beneficiaries Beneficiary[]
   institutions  Institution[]
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 model Institution {
@@ -49,6 +53,13 @@ model Beneficiary {
   date_of_birth                  DateTime?
   category                       String    @default("Student")
   status                         String    @default("Active")
+
+  // Vulnerability & Socio-Economic Indicators (Kenya HEF & Disaster Context)
+  income_index                   Int?      // 1 (Extreme Poverty) to 5 (High Income)
+  is_informal_settlement         Boolean   @default(false) // Mukuru, Mathare, Kibera, etc.
+  commute_distance_km            Float?    // Student commute distance to institution
+  bursary_dependence             Int?      // 0 (None), 1 (Partial), 2 (Full), 3 (Emergency)
+  displacement_history           Int       @default(0) // Count of previous flood displacement events
   
   institution_id                 Int
   institution                    Institution @relation(fields: [institution_id], references: [id])
@@ -57,11 +68,38 @@ model Beneficiary {
   location                       Location?   @relation(fields: [location_id], references: [id])
 
   priorities                     BeneficiaryPriority[]
+  triage_assessments             TriageAssessment[]
   assistance_records             AssistanceRecord[]
   communication_preference       CommunicationPreference?
 
   createdAt                      DateTime  @default(now())
   updatedAt                      DateTime  @updatedAt
+}
+
+model TriageAssessment {
+  id                 String      @id @default(uuid())
+  beneficiary_id     String
+  beneficiary        Beneficiary @relation(fields: [beneficiary_id], references: [id], onDelete: Cascade)
+
+  // Prediction Outputs (Dual-Layered XGBoost Engine)
+  triage_tier        Int         // 0: Tier 3 (General), 1: Tier 2 (Priority), 2: Tier 1 (Emergency Disbursal)
+  tier_label         String      // "Tier 1: Emergency Disbursal", "Tier 2: Priority Aid", "Tier 3: General Support"
+  confidence         Float       // Probability score for predicted tier (0.00 - 1.00)
+
+  // Explainability (XAI via SHAP TreeExplainer)
+  shap_values        String?     // Stored JSON map of per-feature SHAP impact values
+  top_features       String?     // Stored JSON array of top contributing vulnerability/spatial factors
+  justification_text String?     // Human-readable summary for emergency response officers
+
+  // Governance, Provenance & Audit Trail
+  model_version      String      @default("XGBoost_Triage_v1")
+  is_override        Boolean     @default(false)
+  override_reason    String?
+  override_officer   String?
+
+  assessed_at        DateTime    @default(now())
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
 }
 
 model BeneficiaryPriority {

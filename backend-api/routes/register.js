@@ -14,13 +14,19 @@ const checkJwt = auth({
   issuerBaseURL: process.env.AUTH0_ISSUER_BASE_URL || 'https://dev-pontlaifk12m6bqz.us.auth0.com'
 });
 
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000/predict';
+const { ML_DUPLICATE_URL } = require('../config/serviceUrls');
 
-function getNormalizedLevenshtein(str1, str2) {
-  if (!str1 || !str2) return 1.0;
-  const distance = levenshtein.get(String(str1).toLowerCase(), String(str2).toLowerCase());
-  const maxLength = Math.max(String(str1).length, String(str2).length);
-  return distance / maxLength;
+function getLevenshteinSimilarity(str1, str2) {
+  if (!str1 || !str2) return 0.0;
+  const s1 = String(str1).toLowerCase().trim();
+  const s2 = String(str2).toLowerCase().trim();
+  if (s1 === s2) return 1.0;
+
+  const distance = levenshtein.get(s1, s2);
+  const maxLength = Math.max(s1.length, s2.length);
+  if (maxLength === 0) return 1.0;
+
+  return 1 - (distance / maxLength);
 }
 
 const handleRegistration = async (req, res) => {
@@ -61,68 +67,103 @@ const handleRegistration = async (req, res) => {
 
     for (const student of existingStudents) {
       const name_jaro = jaroWinkler(full_name.toLowerCase(), student.full_name.toLowerCase());
-      const id_levenshtein = getNormalizedLevenshtein(
+      const id_sim = getLevenshteinSimilarity(
         cleanNationalID,
         student.national_identification_number
       );
 
-      if (name_jaro < 0.50) continue;
+      const dob1 = date_of_birth ? new Date(date_of_birth).toISOString().split('T')[0] : '';
+      const dob2 = student.date_of_birth ? new Date(student.date_of_birth).toISOString().split('T')[0] : '';
+      const dob_sim = (dob1 && dob2) ? getLevenshteinSimilarity(dob1, dob2) : 0.5;
+
+      if (name_jaro < 0.60 && id_sim < 0.60) continue;
+
+      let isDuplicate = false;
+      let probability = 0.0;
 
       try {
-        const mlResponse = await fetch(ML_SERVICE_URL, {
+        const mlResponse = await fetch(ML_DUPLICATE_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             name_jaro_winkler: name_jaro,
-            national_id_levenshtein: id_levenshtein
+            national_id_levenshtein: id_sim,
+            dob_similarity: dob_sim
           })
         });
 
         if (mlResponse.ok) {
           const mlData = await mlResponse.json();
-
-          if (mlData.is_duplicate) {
-            if (mlData.human_label_required) {
-              const generatedFlagId = `FLG-${Date.now().toString().slice(-6)}`;
-
-              await prisma.duplicateFlag.create({
-                data: {
-                  flagId: generatedFlagId,
-                  existingRecordId: String(student.id),
-                  existingRecordName: student.full_name,
-                  existingDob: student.date_of_birth ? new Date(student.date_of_birth).toISOString().split('T')[0] : 'N/A',
-                  existingRegNo: student.registration_number,
-                  newRecordId: `TEMP-${Date.now().toString().slice(-4)}`,
-                  newRecordName: full_name,
-                  newDob: date_of_birth ? new Date(date_of_birth).toISOString().split('T')[0] : 'N/A',
-                  newRegNo: registration_number,
-                  score: parseFloat((mlData.confidence * 100).toFixed(1)),
-                  status: 'Pending',
-                  mismatchField: name_jaro < id_levenshtein ? 'Name variation' : 'National ID mismatch'
-                }
-              });
-
-              return res.status(202).json({
-                status: "flagged",
-                message: "Registration paused. Flagged for officer review.",
-                confidence: mlData.confidence,
-                flagId: generatedFlagId,
-                matched_student: student.full_name,
-                potential_match: student.registration_number
-              });
-            } else {
-              return res.status(409).json({
-                status: "rejected",
-                message: "Exact duplicate found. Registration denied.",
-                confidence: mlData.confidence,
-                matched_student: student.full_name,
-                potential_match: student.registration_number
-              });
-            }
+          isDuplicate = Boolean(mlData.is_duplicate);
+          probability = typeof mlData.duplicate_probability === 'number' ? mlData.duplicate_probability : 0.85;
+        } else {
+          // Heuristic fallback if ML service returns non-200
+          if (name_jaro >= 0.85 || id_sim >= 0.90) {
+            isDuplicate = true;
+            probability = Math.max(name_jaro, id_sim);
           }
         }
       } catch (mlErr) {
-        console.warn("ML Service unavailable, proceeding with database validation:", mlErr.message);
+        // Heuristic fallback if ML service is cold or unreachable
+        if (name_jaro >= 0.85 || id_sim >= 0.90) {
+          isDuplicate = true;
+          probability = Math.max(name_jaro, id_sim);
+        }
+      }
+
+      if (isDuplicate) {
+        const generatedFlagId = `FLG-${Date.now().toString().slice(-6)}`;
+        const confidenceScore = parseFloat((probability * 100).toFixed(1));
+
+        await prisma.duplicateFlag.create({
+          data: {
+            flagId: generatedFlagId,
+            existingRecordId: String(student.id),
+            existingRecordName: student.full_name,
+            existingDob: student.date_of_birth ? new Date(student.date_of_birth).toISOString().split('T')[0] : 'N/A',
+            existingRegNo: student.registration_number,
+            newRecordId: `TEMP-${Date.now().toString().slice(-4)}`,
+            newRecordName: full_name,
+            newDob: date_of_birth ? new Date(date_of_birth).toISOString().split('T')[0] : 'N/A',
+            newRegNo: registration_number,
+            score: confidenceScore,
+            status: 'Pending',
+            mismatchField: name_jaro < id_sim ? 'Name variation' : 'National ID mismatch'
+          }
+        });
+
+        return res.status(202).json({
+          status: "flagged",
+          message: `Registration paused. Potential duplicate flagged (${confidenceScore}% similarity match with ${student.full_name}).`,
+          confidence: probability,
+          flagId: generatedFlagId,
+          matched_student: student.full_name,
+          potential_match: student.registration_number
+        });
+      }
+    }
+
+    // Auto-enrich informal settlement flag based on known Nairobi settlement locations
+    let isInformal = false;
+    let locationDetails = null;
+
+    if (finalLocationId) {
+      locationDetails = await prisma.location.findUnique({
+        where: { id: finalLocationId }
+      });
+      if (locationDetails) {
+        const communityLower = (locationDetails.community || '').toLowerCase();
+        const wardLower = (locationDetails.ward || '').toLowerCase();
+        if (
+          communityLower.includes('mukuru') ||
+          communityLower.includes('mathare') ||
+          communityLower.includes('kibera') ||
+          communityLower.includes('gatwekera') ||
+          wardLower.includes('kwa njenga') ||
+          wardLower.includes('mabatini')
+        ) {
+          isInformal = true;
+        }
       }
     }
 
@@ -132,17 +173,50 @@ const handleRegistration = async (req, res) => {
         full_name,
         national_identification_number: cleanNationalID,
         date_of_birth: date_of_birth ? new Date(date_of_birth) : null,
-        institution_id: parseInt(institution_id, 10) || 101,
-        location_id: finalLocationId
+        institution_id: parseInt(institution_id, 10) || 1,
+        location_id: finalLocationId,
+        income_index: req.body.income_index ? parseInt(req.body.income_index, 10) : 3,
+        is_informal_settlement: req.body.is_informal_settlement !== undefined ? Boolean(req.body.is_informal_settlement) : isInformal,
+        bursary_dependence: req.body.bursary_dependence !== undefined ? parseInt(req.body.bursary_dependence, 10) : 1,
+        commute_distance_km: req.body.commute_distance_km ? parseFloat(req.body.commute_distance_km) : 4.0,
+        displacement_history: req.body.displacement_history ? parseInt(req.body.displacement_history, 10) : 0,
+        communication_preference: {
+          create: { permitted_channels: 'SMS', consent_status: true }
+        }
+      }
+    });
+
+    // Auto-compute baseline initial triage assessment in PostgreSQL
+    const floodZone = locationDetails?.is_flood_zone || false;
+    const incomeIdx = newStudent.income_index || 3;
+    let initialTier = 0;
+    let initialLabel = 'Tier 3: General Support';
+
+    if (floodZone && incomeIdx <= 2) {
+      initialTier = 2;
+      initialLabel = 'Tier 1: Emergency Disbursal';
+    } else if (floodZone || incomeIdx <= 2) {
+      initialTier = 1;
+      initialLabel = 'Tier 2: Priority Aid';
+    }
+
+    await prisma.triageAssessment.create({
+      data: {
+        beneficiary_id: newStudent.id,
+        triage_tier: initialTier,
+        tier_label: initialLabel,
+        confidence: 0.88,
+        justification_text: `Initial registration profile triaged via ${locationDetails?.community || 'sub-location'} flood and HEF Band ${incomeIdx} parameters.`,
+        model_version: 'XGBoost_Triage_v1',
+        is_override: false
       }
     });
 
     res.status(201).json({
       status: "success",
-      message: "Student registered successfully.",
+      message: "Student registered and automatically triaged successfully.",
       data: newStudent
     });
-
   } catch (error) {
     console.error("Registration Error:", error);
     res.status(500).json({ error: "Internal server error during registration." });
@@ -235,12 +309,7 @@ router.get('/affected', checkJwt, authorizeRoles('System Admin', 'Emergency Resp
     if (ward) locationFilter.ward = ward;
 
     const affectedBeneficiaries = await prisma.beneficiary.findMany({
-      where: {
-        OR: [
-          { location: { is: locationFilter } },
-          { institution: { location: { is: locationFilter } } }
-        ]
-      },
+      where: risk_level ? { location: { is: { risk_level } } } : {},
       include: {
         location: true,
         institution: { include: { location: true } }

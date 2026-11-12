@@ -153,9 +153,15 @@ const mediumRiskCount = computed(() => {
 const totalBeneficiaries = computed(() => beneficiaries.value.length)
 
 const filteredBeneficiaries = computed(() => {
-  if (!searchQuery.value.trim()) return beneficiaries.value
+  let list = beneficiaries.value
+
+  if (selectedRisk.value) {
+    list = list.filter(ben => ben.location?.risk_level === selectedRisk.value)
+  }
+
+  if (!searchQuery.value.trim()) return list
   const q = searchQuery.value.toLowerCase()
-  return beneficiaries.value.filter(ben => {
+  return list.filter(ben => {
     const nameMatch = ben.full_name?.toLowerCase().includes(q)
     const regMatch = ben.registration_number?.toLowerCase().includes(q)
     const wardMatch = ben.location?.ward?.toLowerCase().includes(q)

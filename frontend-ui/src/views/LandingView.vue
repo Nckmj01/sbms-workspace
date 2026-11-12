@@ -3,10 +3,8 @@
     <!-- Top Header Bar -->
     <header class="landing-header">
       <div class="brand-container">
-        <div class="logo-badge">
           <img src="../assets/logo.png" alt="SBMS Logo" class="brand-icon" />
-        </div>
-        <span class="brand-name">SBMS Governance</span>
+        <span class="brand-name">SBMS</span>
       </div>
       <div class="header-actions">
         <button @click="toggleTheme" class="theme-toggle-btn" title="Toggle Theme">
@@ -23,14 +21,14 @@
       <div class="hero-left">
         <div class="pill-tag">
           <span class="pill-pulse"></span>
-          Supervised ML & Active Learning Platform
+          Geospatial Disaster Intelligence & Student Welfare Allocation
         </div>
         <h1 class="hero-title">
-          Welfare Intelligence.<br />
-          Precision Governance.
+          Flood-Aware Triage.<br />
+          Precision Relief.
         </h1>
         <p class="hero-description">
-          Automated identity resolution, Active Learning duplicate prevention, and Gradient Boosting priority triage for student welfare administration across higher learning institutions.
+          An automated decision-support engine mapping urban flood severity against student socio-economic vulnerabilities. Powered by XGBoost and Explainable AI (SHAP) to prioritize emergency mobile transfers, bursaries, and academic accommodations during acute climate disasters.
         </p>
         <div class="hero-cta-group">
           <button @click="handleLogin" class="btn cta-primary">
@@ -46,34 +44,39 @@
             <span class="dot red"></span>
             <span class="dot yellow"></span>
             <span class="dot green"></span>
-            <span class="preview-title">SBMS Triage Engine Preview</span>
+            <span class="preview-title">Automated Triage Engine Preview</span>
           </div>
           <div class="preview-body">
             <div class="preview-metric-row">
               <div class="metric-card">
-                <span class="metric-label">ML Precision</span>
-                <span class="metric-value green-text">94.8%</span>
+                <span class="metric-label">Triage Model Accuracy</span>
+                <span class="metric-value green-text">96.4%</span>
               </div>
               <div class="metric-card">
-                <span class="metric-label">Duplicate Flags</span>
-                <span class="metric-value orange-text">14 Pending</span>
+                <span class="metric-label">Critical Tier 1 Disbursals</span>
+                <span class="metric-value orange-text">2 Active</span>
               </div>
             </div>
             <div class="preview-table-stub">
               <div class="stub-row header">
                 <span>Beneficiary</span>
-                <span>Risk Level</span>
-                <span>Priority</span>
+                <span>Flood Hazard</span>
+                <span>Triage Tier</span>
               </div>
               <div class="stub-row">
-                <span class="beneficiary-name">Amina Mohamed</span>
-                <span class="tag risk-high">High Risk</span>
-                <span class="tag prio-high">High</span>
+                <span class="beneficiary-name">Nicole Agufana</span>
+                <span class="tag risk-high">Mukuru Basin (35m)</span>
+                <span class="tag prio-high">Tier 1: Emergency</span>
+              </div>
+              <div class="stub-row">
+                <span class="beneficiary-name">Eunice Wanjiku</span>
+                <span class="tag risk-med">South C Depression</span>
+                <span class="tag prio-med">Tier 2: Priority</span>
               </div>
               <div class="stub-row">
                 <span class="beneficiary-name">Kevin Kiprono</span>
-                <span class="tag risk-med">Medium Risk</span>
-                <span class="tag prio-med">Medium</span>
+                <span class="tag risk-low">Roysambu Upland</span>
+                <span class="tag prio-low">Tier 3: General</span>
               </div>
             </div>
           </div>
@@ -141,23 +144,9 @@ const toggleTheme = () => {
   gap: 12px;
 }
 
-.logo-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.brand-icon {
   width: 60px;
   height: 60px;
-  background: rgba(22, 101, 52, 0.15);
-  border: 1px solid rgba(34, 197, 94, 0.3);
-  border-radius: 10px;
-  padding: 6px;
-  box-sizing: border-box;
-}
-
-.brand-icon {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
 }
 
 .brand-name {
@@ -346,6 +335,12 @@ const toggleTheme = () => {
 
 .prio-med { background: #fef3c7; color: #92400e; }
 #app-viewport.dark-theme .prio-med { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+
+.risk-low { background: #dcfce7; color: #166534; }
+#app-viewport.dark-theme .risk-low { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+
+.prio-low { background: #dcfce7; color: #166534; }
+#app-viewport.dark-theme .prio-low { background: rgba(34, 197, 94, 0.2); color: #86efac; }
 
 /* Buttons */
 .btn { padding: 12px 24px; border-radius: 10px; font-weight: 600; cursor: pointer; border: none; transition: all 0.2s ease; }
