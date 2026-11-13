@@ -8,7 +8,7 @@
         </div>
         <h2>Account Pending Approval</h2>
         <p class="description">
-          Your account has been registered with SBMS. However, an operational role has not yet been assigned to your profile by an administrator.
+          Your account has been registered with TriageFlow. However, an operational role has not yet been assigned to your profile by an administrator.
         </p>
 
         <div class="status-card">

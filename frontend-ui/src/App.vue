@@ -12,8 +12,8 @@
       <aside class="sidebar" :class="{ 'collapsed': isSidebarCollapsed }">
         <div class="sidebar-header">
           <div class="brand-left">
-            <img src="./assets/logo.png" alt="SBMS Logo" class="brand-icon" />
-            <span v-if="!isSidebarCollapsed" class="brand-title">SBMS</span>
+            <img src="./assets/logo.png" alt="TriageFlow logo" class="brand-icon" />
+            <span v-if="!isSidebarCollapsed" class="brand-title">TriageFlow</span>
           </div>
 
           <!-- Boundary Toggle Button (Positioned Dead Center on Header Border) -->
@@ -81,7 +81,7 @@ const isDarkMode = ref(true)
 const isSidebarCollapsed = ref(false)
 
 const isPublicRoute = computed(() => route.meta?.public === true)
-const userEmail = computed(() => auth0.user.value?.email || 'officer@sbms.org')
+const userEmail = computed(() => auth0.user.value?.email || 'officer@triageflow.site')
 const userRoles = computed(() => auth0.user.value?.['https://sbms.org/roles'] || [])
 const activeRole = computed(() => userRoles.value[0] || 'System Admin')
 

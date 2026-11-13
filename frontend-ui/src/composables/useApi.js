@@ -130,6 +130,16 @@ export function useApi() {
     return client.get(`/api/beneficiaries/${id}`)
   }
 
+  const getMyBeneficiaryProfile = async () => {
+    const client = await createClient()
+    return client.get('/api/beneficiaries/me')
+  }
+
+  const getMyAssistanceHistory = async () => {
+    const client = await createClient()
+    return client.get('/api/beneficiaries/me/assistance')
+  }
+
   const updateBeneficiary = async (id, payload) => {
     const client = await createClient()
     return client.put(`/api/beneficiaries/${id}`, payload)
@@ -171,6 +181,8 @@ export function useApi() {
     getLocations,
     getBeneficiariesDirectory,
     getBeneficiaryById,
+    getMyBeneficiaryProfile,
+    getMyAssistanceHistory,
     updateBeneficiary,
     getAffectedBeneficiaries,
     getAssistanceRecords,

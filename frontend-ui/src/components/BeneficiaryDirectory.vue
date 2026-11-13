@@ -101,6 +101,16 @@
             </div>
 
             <div class="form-group">
+              <label class="form-label">Email Address</label>
+              <input v-model="selectedBeneficiary.email" type="email" class="custom-input modal-input" />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Phone Number</label>
+              <input v-model="selectedBeneficiary.phone" type="tel" class="custom-input modal-input" />
+            </div>
+
+            <div class="form-group">
               <label class="form-label">National ID Number</label>
               <input v-model="selectedBeneficiary.national_identification_number" class="custom-input modal-input" />
             </div>

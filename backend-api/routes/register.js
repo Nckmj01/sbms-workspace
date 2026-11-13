@@ -34,14 +34,22 @@ const handleRegistration = async (req, res) => {
     let {
       registration_number,
       full_name,
+      email,
+      phone,
       national_identification_number,
       date_of_birth,
       institution_id,
       location_id
     } = req.body;
 
-    if (!full_name || !national_identification_number) {
+    if (!full_name || !email || !phone || !national_identification_number) {
       return res.status(400).json({ error: "Missing required registration attributes." });
+    }
+
+    email = String(email).trim().toLowerCase();
+    phone = String(phone).trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      return res.status(400).json({ error: "A valid beneficiary email address is required." });
     }
 
     // Auto-generate Registration Number if not passed from frontend
@@ -171,6 +179,8 @@ const handleRegistration = async (req, res) => {
       data: {
         registration_number,
         full_name,
+        email,
+        phone,
         national_identification_number: cleanNationalID,
         date_of_birth: date_of_birth ? new Date(date_of_birth) : null,
         institution_id: parseInt(institution_id, 10) || 1,
@@ -218,6 +228,9 @@ const handleRegistration = async (req, res) => {
       data: newStudent
     });
   } catch (error) {
+    if (error.code === 'P2002') {
+      return res.status(409).json({ error: 'A beneficiary record already uses this email or registration number.' });
+    }
     console.error("Registration Error:", error);
     res.status(500).json({ error: "Internal server error during registration." });
   }
@@ -225,6 +238,69 @@ const handleRegistration = async (req, res) => {
 
 router.post('/', checkJwt, authorizeRoles('System Admin', 'Registration Officer'), handleRegistration);
 router.post('/register', checkJwt, authorizeRoles('System Admin', 'Registration Officer'), handleRegistration);
+
+const resolveAuthenticatedBeneficiary = async (req, res) => {
+  const payload = req.auth?.payload || {};
+  const roles = payload['https://sbms.org/roles'] || [];
+  if (!roles.includes('Beneficiary')) {
+    res.status(403).json({ success: false, error: 'Beneficiary access is required.' });
+    return null;
+  }
+
+  const email = String(payload['https://sbms.org/email'] || payload.email || '').trim().toLowerCase();
+  const emailVerified = payload['https://sbms.org/email_verified'] ?? payload.email_verified;
+  if (!email || emailVerified !== true) {
+    res.status(403).json({ success: false, error: 'A verified email claim is required to access your beneficiary profile.' });
+    return null;
+  }
+
+  const beneficiary = await prisma.beneficiary.findFirst({
+    where: { email: { equals: email, mode: 'insensitive' } },
+    include: { institution: { select: { name: true } }, location: { select: { county: true, sub_county: true, ward: true } } }
+  });
+  if (!beneficiary) {
+    res.status(404).json({ success: false, error: 'No beneficiary record is linked to this account email.' });
+    return null;
+  }
+  return beneficiary;
+};
+
+router.get('/me', async (req, res) => {
+  try {
+    const beneficiary = await resolveAuthenticatedBeneficiary(req, res);
+    if (!beneficiary) return;
+    res.json({ success: true, data: {
+      id: beneficiary.id,
+      registration_number: beneficiary.registration_number,
+      full_name: beneficiary.full_name,
+      email: beneficiary.email,
+      phone: beneficiary.phone,
+      status: beneficiary.status,
+      category: beneficiary.category,
+      institution: beneficiary.institution?.name || null,
+      location: beneficiary.location ? [beneficiary.location.ward, beneficiary.location.sub_county, beneficiary.location.county].filter(Boolean).join(', ') : null
+    } });
+  } catch (error) {
+    console.error('Beneficiary self-profile fetch error:', error);
+    res.status(500).json({ success: false, error: 'Could not load beneficiary profile.' });
+  }
+});
+
+router.get('/me/assistance', async (req, res) => {
+  try {
+    const beneficiary = await resolveAuthenticatedBeneficiary(req, res);
+    if (!beneficiary) return;
+    const records = await prisma.assistanceRecord.findMany({
+      where: { beneficiary_id: beneficiary.id },
+      select: { id: true, assistance_type: true, description: true, status: true, date_provided: true },
+      orderBy: { date_provided: 'desc' }
+    });
+    res.json({ success: true, data: records });
+  } catch (error) {
+    console.error('Beneficiary assistance history fetch error:', error);
+    res.status(500).json({ success: false, error: 'Could not load assistance history.' });
+  }
+});
 
 // NEW: Institution Onboarding Route (With Address & Coordinates Support)
 router.post('/institution', checkJwt, authorizeRoles('System Admin', 'Registration Officer', 'Institution Admin'), async (req, res) => {
@@ -276,6 +352,8 @@ router.get('/directory', checkJwt, authorizeRoles('System Admin', 'Registration 
       where.OR = [
         { full_name: { contains: search, mode: 'insensitive' } },
         { registration_number: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } },
+        { phone: { contains: search, mode: 'insensitive' } },
         { national_identification_number: { contains: search, mode: 'insensitive' } }
       ];
     }
@@ -356,6 +434,8 @@ router.put('/:id', checkJwt, authorizeRoles('System Admin', 'Registration Office
 
     const updateData = {};
     if (body.full_name !== undefined) updateData.full_name = body.full_name;
+    if (body.email !== undefined) updateData.email = body.email ? String(body.email).trim().toLowerCase() : null;
+    if (body.phone !== undefined) updateData.phone = body.phone ? String(body.phone).trim() : null;
     if (body.registration_number !== undefined) updateData.registration_number = body.registration_number;
     if (body.national_identification_number !== undefined) updateData.national_identification_number = body.national_identification_number;
     if (body.date_of_birth !== undefined) updateData.date_of_birth = body.date_of_birth ? new Date(body.date_of_birth) : null;

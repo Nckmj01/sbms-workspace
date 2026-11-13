@@ -3,8 +3,8 @@
     <!-- Top Header Bar -->
     <header class="landing-header">
       <div class="brand-container">
-          <img src="../assets/logo.png" alt="SBMS Logo" class="brand-icon" />
-        <span class="brand-name">SBMS</span>
+          <img src="../assets/logo.png" alt="TriageFlow logo" class="brand-icon" />
+        <span class="brand-name">TriageFlow</span>
       </div>
       <div class="header-actions">
         <button @click="toggleTheme" class="theme-toggle-btn" title="Toggle Theme">

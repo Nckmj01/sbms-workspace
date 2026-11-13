@@ -4,7 +4,7 @@
     <div class="page-header">
       <div class="header-titles">
         <h2>Registration</h2>
-        <p class="text-muted">Register new student beneficiaries or onboard educational institutions into the SBMS
+        <p class="text-muted">Register new student beneficiaries or onboard educational institutions into TriageFlow
           platform.</p>
       </div>
 
@@ -45,6 +45,16 @@
           <label class="form-label">Full Name <span class="required">*</span></label>
           <input v-model="benData.full_name" type="text" placeholder="First Name and Last Name" required
             class="custom-input" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Email Address <span class="required">*</span></label>
+          <input v-model="benData.email" type="email" placeholder="beneficiary@example.com" required class="custom-input" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Phone Number <span class="required">*</span></label>
+          <input v-model="benData.phone" type="tel" placeholder="+254 7XX XXX XXX" required class="custom-input" />
         </div>
 
         <!-- National ID Input with Integrated Prefix Badge -->
@@ -236,6 +246,8 @@ const maxDate = computed(() => {
 
 const benData = reactive({
   full_name: '',
+  email: '',
+  phone: '',
   national_identification_number: '',
   date_of_birth: '',
   institution_id: '',
@@ -327,6 +339,8 @@ const submitBeneficiaryRegistration = async () => {
   try {
     const response = await registerBeneficiary({
       full_name: benData.full_name.trim(),
+      email: benData.email.trim().toLowerCase(),
+      phone: benData.phone.trim(),
       national_identification_number: benData.national_identification_number.trim(),
       date_of_birth: benData.date_of_birth,
       institution_id: parseInt(benData.institution_id, 10),
@@ -341,6 +355,8 @@ const submitBeneficiaryRegistration = async () => {
       responseMessage.value = response.data.message || 'Beneficiary registered successfully.'
       addToast('Beneficiary registered successfully.', 'success')
       benData.full_name = ''
+      benData.email = ''
+      benData.phone = ''
       benData.national_identification_number = ''
       benData.date_of_birth = ''
       benData.institution_id = ''

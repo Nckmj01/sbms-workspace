@@ -267,7 +267,7 @@ const exportReportCSV = () => {
   const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = 'sbms_platform_analytics_summary.csv'
+  a.download = 'triageflow_platform_analytics_summary.csv'
   a.click()
   addToast('Analytics report summary exported.', 'success')
 }

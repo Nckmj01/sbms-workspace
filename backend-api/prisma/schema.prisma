@@ -49,6 +49,8 @@ model Beneficiary {
   id                             String    @id @default(uuid())
   registration_number            String    @unique
   full_name                      String
+  email                          String?   @unique
+  phone                          String?
   national_identification_number String?
   date_of_birth                  DateTime?
   category                       String    @default("Student")
