@@ -2,6 +2,10 @@ name = "sbms-api-gateway"
 main = "src/index.js"
 compatibility_date = "2026-11-12"
 
-# Deploy first to the workers.dev address. After setting BACKEND_API_ORIGIN,
-# attach api.triageflow.site as a custom domain in the Cloudflare dashboard.
+# Deploy first to the workers.dev address, then attach api.triageflow.site as
+# a custom domain in the Cloudflare dashboard.
 workers_dev = true
+
+[vars]
+BACKEND_API_ORIGIN = "https://sbms-api-my6b.onrender.com"
+FRONTEND_ORIGINS = "https://triageflow.site,https://www.triageflow.site"
