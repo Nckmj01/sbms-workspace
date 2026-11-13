@@ -12,6 +12,7 @@ const checkJwt = auth({
 });
 
 const { ML_METRICS_URL } = require('../config/serviceUrls');
+const ML_METRICS_TIMEOUT_MS = Number.parseInt(process.env.ML_METRICS_TIMEOUT_MS || '30000', 10);
 
 router.get('/analytics', checkJwt, authorizeRoles('System Admin', 'Institution Admin'), async (req, res) => {
   try {
@@ -35,7 +36,9 @@ router.get('/analytics', checkJwt, authorizeRoles('System Admin', 'Institution A
 
     let mlMetrics = null;
     try {
-      const mlRes = await fetch(ML_METRICS_URL, { signal: AbortSignal.timeout(3000) });
+      const mlRes = await fetch(ML_METRICS_URL, {
+        signal: AbortSignal.timeout(Number.isFinite(ML_METRICS_TIMEOUT_MS) ? ML_METRICS_TIMEOUT_MS : 30000)
+      });
       if (!mlRes.ok) throw new Error(`ML metrics endpoint returned ${mlRes.status}`);
       mlMetrics = await mlRes.json();
     } catch (mlErr) {
