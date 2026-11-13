@@ -55,7 +55,7 @@
             <button @click="toggleTheme" class="icon-btn" title="Toggle Theme">
               <font-awesome-icon :icon="isDarkMode ? 'sun' : 'moon'" />
             </button>
-            <router-link to="/profile" class="user-profile-pill">
+            <router-link v-if="!userRoles.includes('Beneficiary')" to="/profile" class="user-profile-pill">
               <span class="user-email">{{ userEmail }}</span>
             </router-link>
           </div>
