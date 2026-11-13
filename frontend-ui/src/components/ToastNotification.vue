@@ -75,7 +75,7 @@ const getDefaultTitle = (type) => {
   position: fixed;
   top: 24px;
   right: 24px;
-  z-index: 9999;
+  z-index: 99999;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -84,7 +84,7 @@ const getDefaultTitle = (type) => {
   pointer-events: none;
 }
 
-/* Base Card Styling (Light Mode - Option A) */
+/* Base Card Styling (Light Mode) */
 .toast-card {
   pointer-events: auto;
   display: flex;
@@ -99,11 +99,12 @@ const getDefaultTitle = (type) => {
   transition: all 0.2s ease-in-out;
 }
 
-/* Dark Mode Card Styling (Option B) */
+/* Dark Mode Card Styling */
+#app-viewport.dark-theme .toast-card,
 :global(.dark) .toast-card {
   background-color: #0f172a;
   color: #f8fafc;
-  border-color: #1e293b;
+  border-color: #334155;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
 }
 
@@ -169,6 +170,7 @@ const getDefaultTitle = (type) => {
   color: #0f172a;
 }
 
+#app-viewport.dark-theme .toast-title,
 :global(.dark) .toast-title {
   color: #f8fafc;
 }
@@ -181,6 +183,7 @@ const getDefaultTitle = (type) => {
   color: #64748b;
 }
 
+#app-viewport.dark-theme .toast-message,
 :global(.dark) .toast-message {
   color: #94a3b8;
 }

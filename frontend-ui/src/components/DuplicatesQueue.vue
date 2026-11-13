@@ -1,100 +1,105 @@
 <template>
-  <div class="duplicates-container dashboard-panel">
+  <div class="duplicates-container">
+    <!-- Top Action & Title Header -->
     <div class="page-header">
-      <h2>Duplicate Detection Engine</h2>
-      <p class="text-muted">Review, compare, and resolve flagged beneficiary records.</p>
+      <div class="header-titles">
+        <h2>Duplicate Detection Engine</h2>
+        <p class="text-muted">Review, compare, and resolve flagged beneficiary duplicate pairs.</p>
+      </div>
     </div>
 
+    <!-- Modern Toolbar -->
     <div class="control-bar">
       <button @click="isUploadModalOpen = true" class="btn primary-btn">
         <font-awesome-icon icon="copy" class="btn-icon" /> Run Manual Batch Scan
       </button>
 
       <div class="filter-group">
-        <label>Filter Score:</label>
-        <select v-model="filterScore" @change="fetchQueue" class="custom-select">
-          <option value="all">All Scores</option>
+        <label for="score-filter-select" class="filter-label">Similarity Threshold</label>
+        <select 
+          id="score-filter-select"
+          v-model="filterScore" 
+          @change="fetchQueue" 
+          class="custom-select"
+        >
+          <option value="all">All Similarity Scores</option>
           <option value="80">> 80% Similarity</option>
           <option value="90">> 90% Similarity</option>
         </select>
       </div>
     </div>
 
-    <div class="queue-section">
-      <h3 class="section-title">Flagged Duplicate Pairs Queue</h3>
-
-      <div class="table-responsive">
-        <table class="queue-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>FlagID</th>
-              <th>Existing Record</th>
-              <th>New Record</th>
-              <th>Score</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody v-if="queue.length > 0">
-            <tr v-for="(item, index) in queue" :key="item.flagId">
-              <td class="text-muted">{{ index + 1 }}</td>
-              <td class="font-medium">{{ item.flagId }}</td>
-              <td>{{ item.existingRecordName }}</td>
-              <td>{{ item.newRecordName }}</td>
-              <td class="font-medium score-text">{{ item.score }}%</td>
-              <td><span class="status-badge pending">{{ item.status }}</span></td>
-              <td>
-                <button @click="openReviewModal(item)" class="btn review-btn">Review</button>
-              </td>
-            </tr>
-          </tbody>
-          <tbody v-else>
-            <tr>
-              <td colspan="7" class="empty-state-cell">
-                <div class="empty-state-content">
-                  <p>No pending duplicate pairs found matching the current criteria.</p>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+    <!-- Data Table Frame -->
+    <div class="table-responsive">
+      <table class="queue-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Flag ID</th>
+            <th>Existing Record</th>
+            <th>New Record</th>
+            <th>Score</th>
+            <th>Status</th>
+            <th class="text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-if="queue.length === 0">
+            <td colspan="7" class="empty-state-cell">
+              <div class="empty-state-content">
+                <p>No pending duplicate pairs found matching the selected threshold.</p>
+              </div>
+            </td>
+          </tr>
+          <tr v-for="(item, index) in queue" :key="item.flagId" class="table-row">
+            <td class="text-sub font-mono">{{ index + 1 }}</td>
+            <td><span class="reg-badge font-mono">{{ item.flagId }}</span></td>
+            <td class="font-medium text-main">{{ item.existingRecordName }}</td>
+            <td class="font-medium text-main">{{ item.newRecordName }}</td>
+            <td><span class="score-pill font-mono">{{ item.score }}%</span></td>
+            <td>
+              <span class="status-badge pending">
+                <span class="status-dot"></span>
+                {{ item.status }}
+              </span>
+            </td>
+            <td class="text-right">
+              <button @click="openReviewModal(item)" class="btn review-btn">Review</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
     <!-- MODAL 1: Batch Upload Modal -->
     <div v-if="isUploadModalOpen" class="modal-overlay" @click.self="closeUploadModal">
-      <div class="modal-content upload-modal">
+      <div class="modal-content modal-content-compact">
         <div class="modal-header">
-          <h2>Upload Dataset for Manual Batch Similarity Scan</h2>
-          <p class="text-muted">Import a beneficiary data file to run automated duplicate evaluation.</p>
+          <h2>Manual Batch Similarity Scan</h2>
+          <p class="modal-subtext">Import a beneficiary dataset file to trigger automated ML evaluation.</p>
         </div>
 
-        <!-- Format Guidelines Banner -->
+        <!-- Format Guidelines Box -->
         <div class="guidelines-box">
-          <h4>Required Data Constraints & Formats:</h4>
+          <h4>Format Constraints:</h4>
           <ul>
-            <li><strong>Supported Formats:</strong> Structured CSV (.csv) or JSON (.json) files.</li>
-            <li><strong>Maximum File Size:</strong> Up to 10 MB per upload batch.</li>
-            <li><strong>Required Schema Headers:</strong> <code>registration_number</code>, <code>full_name</code>,
-              <code>national_identification_number</code>, <code>date_of_birth</code>, <code>institution_id</code>.
-            </li>
+            <li><strong>Formats:</strong> CSV (.csv) or JSON (.json)</li>
+            <li><strong>Max Size:</strong> 10 MB per file</li>
+            <li><strong>Required Fields:</strong> <code>registration_number</code>, <code>full_name</code>, <code>national_identification_number</code>, <code>date_of_birth</code></li>
           </ul>
         </div>
 
         <form @submit.prevent="handleBatchUpload" class="upload-form">
           <div class="file-drop-area" :class="{ 'has-file': selectedFile }">
-            <input type="file" ref="fileInput" accept=".csv,.json" @change="onFileSelected" required
-              id="batch-file-input" />
+            <input type="file" ref="fileInput" accept=".csv,.json" @change="onFileSelected" required id="batch-file-input" />
             <label for="batch-file-input" class="file-label">
               <font-awesome-icon icon="copy" class="file-icon" />
               <span v-if="!selectedFile">Click or drag file here to select batch dataset</span>
-              <span v-else class="file-name">Selected: {{ selectedFile.name }} ({{ (selectedFile.size / 1024).toFixed(1)
-              }} KB)</span>
+              <span v-else class="file-name">Selected: {{ selectedFile.name }} ({{ (selectedFile.size / 1024).toFixed(1) }} KB)</span>
             </label>
           </div>
 
-          <div class="modal-actions">
+          <div class="modal-actions-compact">
             <button type="button" @click="closeUploadModal" class="btn secondary-btn">Cancel</button>
             <button type="submit" :disabled="!selectedFile || isUploading" class="btn primary-btn">
               {{ isUploading ? 'Scanning Dataset...' : 'Start Similarity Scan' }}
@@ -104,12 +109,12 @@
       </div>
     </div>
 
-    <!-- MODAL 2: Record Resolution View -->
+    <!-- MODAL 2: Record Resolution View Modal -->
     <div v-if="selectedItem" class="modal-overlay" @click.self="selectedItem = null">
-      <div class="modal-content">
+      <div class="modal-content modal-content-large">
         <div class="modal-header">
-          <h2>Duplicate Comparison & Resolution View</h2>
-          <p class="text-muted">Compare the attributes below before recording a resolution decision.</p>
+          <h2>Duplicate Resolution View</h2>
+          <p class="modal-subtext">Compare side-by-side attributes before recording an audit resolution decision.</p>
         </div>
 
         <div class="comparison-grid">
@@ -135,22 +140,18 @@
         </div>
 
         <div class="similarity-banner">
-          <span class="banner-score">Calculated Model Similarity: {{ selectedItem.score }}%</span>
-          <span class="banner-note">(Field mismatch detected: {{ selectedItem.mismatchField || 'Spelling variant'
-          }})</span>
+          <span class="banner-score font-mono">Calculated Model Similarity: {{ selectedItem.score }}%</span>
+          <span class="banner-note">(Field mismatch detected: {{ selectedItem.mismatchField || 'Spelling variant' }})</span>
         </div>
 
         <h4 class="resolution-title">Resolution Actions:</h4>
         <div class="resolution-actions">
-          <button @click="executeResolution('Merged')" :disabled="isResolving" class="btn action-primary">Merge
-            Records</button>
-          <button @click="executeResolution('Kept Both')" :disabled="isResolving" class="btn action-secondary">Keep Both
-            (Non-Duplicate)</button>
-          <button @click="executeResolution('Rejected')" :disabled="isResolving" class="btn action-danger">Reject New
-            Submission</button>
+          <button @click="executeResolution('Merged')" :disabled="isResolving" class="btn action-primary">Merge Records</button>
+          <button @click="executeResolution('Kept Both')" :disabled="isResolving" class="btn action-secondary">Keep Both (Non-Duplicate)</button>
+          <button @click="executeResolution('Rejected')" :disabled="isResolving" class="btn action-danger">Reject New Submission</button>
         </div>
 
-        <button @click="selectedItem = null" class="btn close-modal-btn">Cancel / Back to Queue</button>
+        <button @click="selectedItem = null" class="btn secondary-btn w-full font-center">Cancel / Back to Queue</button>
       </div>
     </div>
   </div>
@@ -160,11 +161,12 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useToast } from '../composables/useToast'
+import { loadUserPreferences } from '../composables/useUserPreferences'
 
 const { getDuplicates, resolveDuplicate, uploadBatchScan } = useApi()
 const { addToast } = useToast()
 
-const filterScore = ref('all')
+const filterScore = ref(loadUserPreferences().defaultDuplicateThreshold)
 const queue = ref([])
 const selectedItem = ref(null)
 
@@ -225,14 +227,9 @@ const handleBatchUpload = async () => {
     const flagged = res.data.flagsGenerated || 0
     const rejected = res.data.duplicatesRejected || 0
 
-    // Construct detailed breakdown message
     let summaryMsg = `Scan complete: ${added} unique record${added === 1 ? '' : 's'} added`
-    if (flagged > 0) {
-      summaryMsg += `, ${flagged} potential duplicate${flagged === 1 ? '' : 's'} flagged`
-    }
-    if (rejected > 0) {
-      summaryMsg += `, ${rejected} exact duplicate${rejected === 1 ? '' : 's'} rejected`
-    }
+    if (flagged > 0) summaryMsg += `, ${flagged} potential duplicate${flagged === 1 ? '' : 's'} flagged`
+    if (rejected > 0) summaryMsg += `, ${rejected} exact duplicate${rejected === 1 ? '' : 's'} rejected`
     summaryMsg += '.'
 
     addToast(summaryMsg, 'success')
@@ -280,239 +277,344 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.dashboard-panel {
-  background: #ffffff;
-  border-radius: 20px;
-  padding: 30px 40px;
-  border: 1px solid #f3f4f6;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.02);
-  text-align: left;
+.duplicates-container {
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .page-header {
-  margin-bottom: 25px;
+  margin-bottom: 24px;
 }
 
 .page-header h2 {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #111827;
-  margin: 0 0 5px 0;
+  font-size: 1.65rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0 0 4px 0;
+  letter-spacing: -0.02em;
+}
+
+#app-viewport.dark-theme .page-header h2,
+.dark .page-header h2 {
+  color: #f8fafc;
 }
 
 .text-muted {
-  color: #6b7280;
+  color: #64748b;
   margin: 0;
   font-size: 0.95rem;
+}
+
+#app-viewport.dark-theme .text-muted,
+.dark .text-muted {
+  color: #94a3b8;
 }
 
 .control-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #f9fafb;
-  padding: 15px 25px;
-  border-radius: 16px;
-  margin-bottom: 30px;
-  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  padding: 14px 18px;
+  border-radius: 14px;
+  margin-bottom: 24px;
+  border: 1px solid #e2e8f0;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+#app-viewport.dark-theme .control-bar,
+.dark .control-bar {
+  background: #0f172a;
+  border-color: rgba(255, 255, 255, 0.08);
 }
 
 .filter-group {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-weight: 500;
-  color: #4b5563;
+}
+
+.filter-label {
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: #334155;
+  white-space: nowrap;
+}
+
+#app-viewport.dark-theme .filter-label,
+.dark .filter-label {
+  color: #cbd5e1 !important;
 }
 
 .custom-select {
-  padding: 8px 16px;
-  border: 1px solid #d1d5db;
+  padding: 10px 14px;
+  border: 1px solid #cbd5e1;
   border-radius: 10px;
-  background: #ffffff;
-  color: #111827;
-  font-family: inherit;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   outline: none;
-  cursor: pointer;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  transition: all 0.2s ease;
+}
+
+#app-viewport.dark-theme .custom-select,
+.dark .custom-select {
+  background: #1e293b;
+  border-color: #334155;
+  color: #f8fafc;
 }
 
 .btn {
-  padding: 10px 20px;
-  font-weight: 600;
-  border: none;
+  padding: 10px 18px;
+  font-weight: 700;
   border-radius: 10px;
   cursor: pointer;
-  font-size: 0.95rem;
+  border: none;
   transition: all 0.2s ease;
-  font-family: inherit;
+  font-size: 0.88rem;
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
 
-.primary-btn {
-  background-color: #166534;
-  color: white;
+.primary-btn { background: #166534; color: #ffffff; }
+.primary-btn:hover { background: #15803d; }
+
+.secondary-btn { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+
+#app-viewport.dark-theme .secondary-btn,
+.dark .secondary-btn {
+  background: #1e293b;
+  color: #cbd5e1;
+  border-color: #334155;
 }
 
-.primary-btn:hover {
-  background-color: #14532d;
-}
-
-.secondary-btn {
-  background-color: #ffffff;
-  border: 1px solid #d1d5db;
-  color: #374151;
-}
-
-.secondary-btn:hover {
-  background-color: #f3f4f6;
-}
-
-.review-btn {
-  background-color: #f3f4f6;
-  color: #111827;
-  padding: 8px 16px;
-  font-size: 0.85rem;
-}
-
-.section-title {
-  color: #111827;
-  font-size: 1.1rem;
-  font-weight: 600;
-  margin-bottom: 15px;
-}
+.review-btn { background: #166534; color: #ffffff; }
+.review-btn:hover { background: #15803d; }
 
 .table-responsive {
   width: 100%;
   overflow-x: auto;
-  box-sizing: border-box;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+#app-viewport.dark-theme .table-responsive,
+.dark .table-responsive {
+  background: #0f172a;
+  border-color: rgba(255, 255, 255, 0.08);
 }
 
 .queue-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  margin-top: 5px;
 }
 
 .queue-table th {
-  background-color: #f9fafb;
-  color: #6b7280;
-  font-weight: 500;
-  font-size: 0.85rem;
+  background: #f8fafc;
+  color: #64748b;
+  font-weight: 700;
+  font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  padding: 12px 15px;
+  padding: 14px 20px;
   text-align: left;
-  border-bottom: 1px solid #e5e7eb;
+  border-bottom: 1px solid #e2e8f0;
 }
 
-.queue-table th:first-child {
-  border-top-left-radius: 8px;
-  border-bottom-left-radius: 8px;
-}
-
-.queue-table th:last-child {
-  border-top-right-radius: 8px;
-  border-bottom-right-radius: 8px;
+#app-viewport.dark-theme .queue-table th,
+.dark .queue-table th {
+  background: #020617;
+  color: #94a3b8;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 
 .queue-table td {
-  padding: 15px;
-  border-bottom: 1px solid #f3f4f6;
-  font-size: 0.95rem;
-  color: #374151;
+  padding: 16px 20px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 0.9rem;
+  vertical-align: middle;
 }
 
-.empty-state-cell {
-  text-align: center !important;
-  padding: 40px 20px !important;
-  background-color: #f9fafb;
+#app-viewport.dark-theme .queue-table td,
+.dark .queue-table td {
+  border-bottom-color: rgba(255, 255, 255, 0.05);
 }
 
-.status-badge.pending {
-  background: #fef9c3;
-  color: #854d0e;
-  padding: 6px 12px;
+.text-main { color: #0f172a; font-weight: 600; }
+#app-viewport.dark-theme .text-main, .dark .text-main { color: #f8fafc; }
+
+.text-sub { color: #64748b; }
+#app-viewport.dark-theme .text-sub, .dark .text-sub { color: #94a3b8; }
+
+.reg-badge {
+  background: #f1f5f9;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-weight: 700;
+  color: #1e293b;
+  font-size: 0.85rem;
+  border: 1px solid #e2e8f0;
+}
+
+#app-viewport.dark-theme .reg-badge,
+.dark .reg-badge {
+  background: rgba(255, 255, 255, 0.05);
+  color: #22c55e;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.score-pill {
+  background: #fffbeb;
+  color: #b45309;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  border: 1px solid #fef08a;
+}
+
+#app-viewport.dark-theme .score-pill,
+.dark .score-pill {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
   border-radius: 20px;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
 }
 
-/* Modal Overlay & Card Styling */
+.status-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+.status-badge.pending { background: #fef3c7; color: #b45309; }
+.status-badge.pending .status-dot { background: #d97706; }
+
+#app-viewport.dark-theme .status-badge.pending,
+.dark .status-badge.pending { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+
+.text-right { text-align: right; }
+
+.empty-state-cell { text-align: center !important; padding: 48px 20px !important; }
+.empty-state-content p { color: #64748b; margin: 0; }
+#app-viewport.dark-theme .empty-state-content p, .dark .empty-state-content p { color: #94a3b8; }
+
+/* Modal Styling with Embedded Dark Mode Support */
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background-color: rgba(15, 23, 42, 0.6);
-  backdrop-filter: blur(4px);
+  background: rgba(2, 6, 23, 0.75);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 9999;
+  z-index: 99999;
+  padding: 20px;
+  box-sizing: border-box;
 }
 
-.modal-content {
-  background-color: #ffffff;
-  padding: 2rem;
-  border-radius: 0.75rem;
-  width: 90%;
-  max-width: 600px;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-  z-index: 10000;
+.modal-content-compact {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  padding: 28px;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 520px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4);
 }
 
-.dark .modal-content {
-  background-color: #1e293b;
-  color: #ffffff;
+.modal-content-large {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  padding: 28px;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 680px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4);
 }
 
-.modal-header {
-  margin-bottom: 20px;
+#app-viewport.dark-theme .modal-content-compact,
+#app-viewport.dark-theme .modal-content-large,
+.dark .modal-content-compact,
+.dark .modal-content-large {
+  background: #0f172a !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: #f8fafc !important;
 }
 
 .modal-header h2 {
-  font-size: 1.4rem;
-  color: #111827;
-  margin: 0 0 5px 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin: 0 0 4px 0;
+  color: #0f172a;
+}
+
+#app-viewport.dark-theme .modal-header h2,
+#app-viewport.dark-theme .resolution-title,
+.dark .modal-header h2,
+.dark .resolution-title {
+  color: #f8fafc !important;
+}
+
+.modal-subtext {
+  font-size: 0.9rem;
+  color: #64748b;
+  margin: 0 0 20px 0;
+}
+
+#app-viewport.dark-theme .modal-subtext,
+#app-viewport.dark-theme .box-content p,
+.dark .modal-subtext,
+.dark .box-content p {
+  color: #cbd5e1 !important;
 }
 
 .guidelines-box {
   background: #f0fdf4;
   border: 1px solid #bbf7d0;
   border-radius: 12px;
-  padding: 15px 20px;
+  padding: 14px 18px;
   margin-bottom: 20px;
   color: #14532d;
 }
 
-.guidelines-box h4 {
-  margin: 0 0 8px 0;
-  font-size: 0.95rem;
+#app-viewport.dark-theme .guidelines-box,
+.dark .guidelines-box {
+  background: rgba(22, 101, 52, 0.2) !important;
+  border-color: rgba(34, 197, 94, 0.3) !important;
+  color: #4ade80 !important;
 }
 
-.guidelines-box ul {
-  margin: 0;
-  padding-left: 20px;
-  font-size: 0.88rem;
-}
-
-.guidelines-box code {
-  background: rgba(22, 101, 52, 0.1);
-  padding: 2px 6px;
-  border-radius: 4px;
-}
+.guidelines-box h4 { margin: 0 0 6px 0; font-size: 0.9rem; }
+.guidelines-box ul { margin: 0; padding-left: 18px; font-size: 0.85rem; }
+.guidelines-box code { background: rgba(22, 101, 52, 0.1); padding: 2px 6px; border-radius: 4px; }
 
 .file-drop-area {
-  border: 2px dashed #d1d5db;
+  border: 2px dashed #cbd5e1;
   border-radius: 14px;
-  padding: 30px;
+  padding: 28px;
   text-align: center;
-  background: #f9fafb;
+  background: #f8fafc;
   position: relative;
   margin-bottom: 20px;
   transition: all 0.2s ease;
+}
+
+#app-viewport.dark-theme .file-drop-area,
+.dark .file-drop-area {
+  background: #1e293b !important;
+  border-color: #334155 !important;
 }
 
 .file-drop-area.has-file {
@@ -530,69 +632,56 @@ onUnmounted(() => {
   cursor: pointer;
 }
 
-.file-label {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  color: #4b5563;
-  font-size: 0.95rem;
-}
+.file-label { display: flex; flex-direction: column; align-items: center; gap: 8px; color: #475569; font-size: 0.9rem; }
+#app-viewport.dark-theme .file-label, .dark .file-label { color: #cbd5e1 !important; }
+.file-icon { font-size: 1.8rem; color: #166534; }
 
-.file-icon {
-  font-size: 2rem;
-  color: #166534;
-}
+.modal-actions-compact { display: flex; justify-content: flex-end; gap: 12px; }
 
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-.comparison-grid {
-  display: flex;
-  gap: 20px;
-  margin-bottom: 20px;
-}
+/* Side-by-side Comparison Grid */
+.comparison-grid { display: flex; gap: 16px; margin-bottom: 18px; }
 
 .record-box {
   flex: 1;
-  background: #f9fafb;
-  border-radius: 16px;
-  border: 1px solid #e5e7eb;
+  background: #f8fafc;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
   overflow: hidden;
 }
 
+#app-viewport.dark-theme .record-box,
+.dark .record-box {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+}
+
 .box-header {
-  background: #f3f4f6;
-  padding: 12px 20px;
-  font-weight: 600;
-  color: #374151;
-  font-size: 0.95rem;
-  border-bottom: 1px solid #e5e7eb;
+  background: #f1f5f9;
+  padding: 10px 16px;
+  font-weight: 700;
+  color: #334155;
+  font-size: 0.88rem;
+  border-bottom: 1px solid #e2e8f0;
 }
 
-.new-record-header {
-  background: #e0f2fe;
-  color: #0369a1;
+#app-viewport.dark-theme .box-header,
+.dark .box-header {
+  background: #0f172a !important;
+  color: #cbd5e1 !important;
+  border-bottom-color: #334155 !important;
 }
 
-.box-content {
-  padding: 15px 20px;
+.new-record-header { background: #e0f2fe; color: #0369a1; }
+
+#app-viewport.dark-theme .box-header.new-record-header,
+.dark .box-header.new-record-header {
+  background: rgba(3, 105, 161, 0.25) !important;
+  color: #38bdf8 !important;
 }
 
-.box-content p {
-  margin: 0 0 8px 0;
-  color: #4b5563;
-  font-size: 0.9rem;
-}
-
-.box-content strong {
-  color: #111827;
-  display: inline-block;
-  width: 80px;
-}
+.box-content { padding: 14px 16px; }
+.box-content p { margin: 0 0 6px 0; color: #475569; font-size: 0.88rem; }
+.box-content strong { color: #0f172a; display: inline-block; width: 75px; }
 
 .similarity-banner {
   background: #fffbeb;
@@ -607,75 +696,18 @@ onUnmounted(() => {
   gap: 4px;
 }
 
-.banner-score {
-  font-weight: 700;
-  font-size: 1rem;
-}
+.banner-score { font-weight: 800; font-size: 0.95rem; }
+.banner-note { font-size: 0.82rem; }
 
-.banner-note {
-  font-size: 0.85rem;
-}
+.resolution-title { color: #0f172a; margin: 0 0 10px 0; font-size: 0.92rem; font-weight: 700; }
+.resolution-actions { display: flex; gap: 10px; margin-bottom: 14px; }
+.resolution-actions .btn { flex: 1; justify-content: center; padding: 12px; font-size: 0.85rem; }
 
-.resolution-title {
-  color: #111827;
-  margin: 0 0 12px 0;
-  font-size: 0.95rem;
-}
+.action-primary { background: #166534; color: white; }
+.action-primary:hover { background: #15803d; }
+.action-danger { background: #fee2e2; color: #b91c1c; }
+.action-danger:hover { background: #fecaca; }
 
-.resolution-actions {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 15px;
-}
-
-.resolution-actions .btn {
-  flex: 1;
-  justify-content: center;
-  padding: 12px;
-  border-radius: 12px;
-}
-
-.action-primary {
-  background: #166534;
-  color: white;
-}
-
-.action-primary:hover {
-  background: #14532d;
-}
-
-.action-secondary {
-  background: #ffffff;
-  border: 1px solid #d1d5db;
-  color: #374151;
-}
-
-.action-secondary:hover {
-  background: #f3f4f6;
-}
-
-.action-danger {
-  background: #fee2e2;
-  color: #b91c1c;
-}
-
-.action-danger:hover {
-  background: #fecaca;
-}
-
-.close-modal-btn {
-  width: 100%;
-  background: #f3f4f6;
-  border: 1px solid #d1d5db;
-  color: #374151;
-  border-radius: 12px;
-  justify-content: center;
-  padding: 12px;
-  font-weight: 600;
-}
-
-.close-modal-btn:hover {
-  background: #e5e7eb;
-  color: #111827;
-}
+.w-full { width: 100%; }
+.font-center { justify-content: center; }
 </style>

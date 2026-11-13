@@ -1,9 +1,10 @@
+require('dotenv').config();
+
 const { auth } = require('express-oauth2-jwt-bearer');
 const express = require('express');
 const cors = require('cors');
 const { PrismaClient } = require('@prisma/client');
 const reportsRouter = require('./routes/reports');
-require('dotenv').config();
 
 const app = express();
 const prisma = new PrismaClient();
@@ -15,8 +16,21 @@ const checkJwt = auth({
 
 // Global Middleware
 app.use(express.json());
-app.use(cors());
+const frontendOrigins = (process.env.FRONTEND_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
+app.use(cors({ origin: frontendOrigins }));
 
+app.get('/health', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ status: 'healthy' });
+  } catch (error) {
+    console.error('Backend health check failed:', error.message);
+    res.status(503).json({ status: 'unavailable' });
+  }
+});
 
 // Import Sub-Routers
 const registerRoutes = require('./routes/register');
@@ -25,6 +39,7 @@ const institutionsRoutes = require('./routes/institutions');
 const locationsRoutes = require('./routes/locations');
 const assistanceRoutes = require('./routes/assistance');
 const notificationsRoutes = require('./routes/notifications');
+const triageRoutes = require('./routes/triage');
 
 // Mount Protected API Routes
 app.use('/api/beneficiaries', checkJwt, registerRoutes);
@@ -35,6 +50,8 @@ app.use('/api/locations', checkJwt, locationsRoutes);
 app.use('/api/beneficiaries', checkJwt, assistanceRoutes);
 app.use('/api/assistance', checkJwt, assistanceRoutes);
 app.use('/api/notifications', checkJwt, notificationsRoutes);
+app.use('/api/triage', checkJwt, triageRoutes);
+app.use('/api/beneficiaries/triage', checkJwt, triageRoutes);
 
 
 // Dashboard Summary Metrics Endpoint

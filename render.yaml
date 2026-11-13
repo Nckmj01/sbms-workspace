@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: sbms-api
+    runtime: node
+    plan: free
+    rootDir: backend-api
+    buildCommand: npm ci --include=dev && npx prisma generate
+    startCommand: npx prisma migrate deploy && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.18.0
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_ORIGINS
+        value: https://triageflow.site,https://www.triageflow.site
+      - key: AUTH0_ISSUER_BASE_URL
+        value: https://dev-pontlaifk12m6bqz.us.auth0.com
+      - key: AUTH0_AUDIENCE
+        value: http://localhost:3000
+
+  - type: web
+    name: sbms-ml-service
+    runtime: python
+    plan: free
+    rootDir: ml-service
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.12

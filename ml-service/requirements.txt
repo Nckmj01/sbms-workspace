@@ -1,5 +1,11 @@
 fastapi
 uvicorn
-scikit-learn
-joblib
+scikit-learn==1.6.1
+joblib==1.6.0
 pydantic
+xgboost==3.4.1
+shap
+pandas==2.2.3
+numpy==2.4.6
+psycopg2-binary
+python-dotenv

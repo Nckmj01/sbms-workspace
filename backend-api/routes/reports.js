@@ -11,7 +11,7 @@ const checkJwt = auth({
   issuerBaseURL: process.env.AUTH0_ISSUER_BASE_URL || 'https://dev-pontlaifk12m6bqz.us.auth0.com'
 });
 
-const ML_METRICS_URL = process.env.ML_METRICS_URL || 'http://127.0.0.1:8000/metrics';
+const { ML_METRICS_URL } = require('../config/serviceUrls');
 
 router.get('/analytics', checkJwt, authorizeRoles('System Admin', 'Institution Admin'), async (req, res) => {
   try {
@@ -33,14 +33,13 @@ router.get('/analytics', checkJwt, authorizeRoles('System Admin', 'Institution A
       _count: { id: true }
     });
 
-    let mlMetrics = { accuracy: "94.2%", precision: "92.8%", recall: "95.1%", f1Score: "0.939" };
+    let mlMetrics = null;
     try {
-      const mlRes = await fetch(ML_METRICS_URL);
-      if (mlRes.ok) {
-        mlMetrics = await mlRes.json();
-      }
+      const mlRes = await fetch(ML_METRICS_URL, { signal: AbortSignal.timeout(3000) });
+      if (!mlRes.ok) throw new Error(`ML metrics endpoint returned ${mlRes.status}`);
+      mlMetrics = await mlRes.json();
     } catch (mlErr) {
-      console.warn("Could not reach ML service for live metrics, falling back to static evaluation:", mlErr.message);
+      console.warn("Could not load saved ML evaluation metrics:", mlErr.message);
     }
 
     res.json({

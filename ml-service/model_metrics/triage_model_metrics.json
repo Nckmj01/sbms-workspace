@@ -1,0 +1,129 @@
+{
+    "run_id": "20261111_172313",
+    "model_type": "XGBoost_Classifier_multi_softprob",
+    "evaluation_timestamp": "2026-11-11T18:56:10.287416Z",
+    "features": [
+        "income_index",
+        "is_informal_settlement",
+        "bursary_dependence",
+        "commute_distance_km",
+        "displacement_history",
+        "elevation_dem",
+        "distance_to_river_m",
+        "is_flood_zone",
+        "rainfall_mm",
+        "assistance_history_count"
+    ],
+    "target_mapping": {
+        "0": "Tier 3: General Support",
+        "1": "Tier 2: Priority Aid",
+        "2": "Tier 1: Emergency Disbursal"
+    },
+    "hyperparameters": {
+        "n_estimators": 300,
+        "best_iteration": 211,
+        "learning_rate": 0.05,
+        "max_depth": 5,
+        "subsample": 0.8,
+        "colsample_bytree": 0.8
+    },
+    "metrics": {
+        "accuracy": 0.9386666666666666,
+        "macro_f1": 0.9284571812843208,
+        "weighted_f1": 0.9386045939343312
+    },
+    "evaluation_split": "stratified held-out test set",
+    "test_sample_count": 750,
+    "classification_report": {
+        "Tier 3 (General)": {
+            "precision": 0.9459459459459459,
+            "recall": 0.9308510638297872,
+            "f1-score": 0.938337801608579,
+            "support": 188.0
+        },
+        "Tier 2 (Priority)": {
+            "precision": 0.8776595744680851,
+            "recall": 0.8776595744680851,
+            "f1-score": 0.8776595744680851,
+            "support": 188.0
+        },
+        "Tier 1 (Emergency)": {
+            "precision": 0.9655172413793104,
+            "recall": 0.9732620320855615,
+            "f1-score": 0.9693741677762983,
+            "support": 374.0
+        },
+        "accuracy": 0.9386666666666666,
+        "macro avg": {
+            "precision": 0.9297075872644472,
+            "recall": 0.927257556794478,
+            "f1-score": 0.9284571812843208,
+            "support": 750.0
+        },
+        "weighted avg": {
+            "precision": 0.9385883814849332,
+            "recall": 0.9386666666666666,
+            "f1-score": 0.9386045939343312,
+            "support": 750.0
+        }
+    },
+    "confusion_matrix": [
+        [
+            175,
+            13,
+            0
+        ],
+        [
+            10,
+            165,
+            13
+        ],
+        [
+            0,
+            10,
+            364
+        ]
+    ],
+    "feature_importance_ranking": [
+        {
+            "feature": "is_informal_settlement",
+            "mean_abs_shap": 0.7430459856987
+        },
+        {
+            "feature": "income_index",
+            "mean_abs_shap": 0.7205236554145813
+        },
+        {
+            "feature": "is_flood_zone",
+            "mean_abs_shap": 0.7014776468276978
+        },
+        {
+            "feature": "distance_to_river_m",
+            "mean_abs_shap": 0.5749207139015198
+        },
+        {
+            "feature": "bursary_dependence",
+            "mean_abs_shap": 0.5037572979927063
+        },
+        {
+            "feature": "elevation_dem",
+            "mean_abs_shap": 0.36777034401893616
+        },
+        {
+            "feature": "displacement_history",
+            "mean_abs_shap": 0.30147141218185425
+        },
+        {
+            "feature": "commute_distance_km",
+            "mean_abs_shap": 0.26734527945518494
+        },
+        {
+            "feature": "rainfall_mm",
+            "mean_abs_shap": 0.12080961465835571
+        },
+        {
+            "feature": "assistance_history_count",
+            "mean_abs_shap": 0.029775401577353477
+        }
+    ]
+}

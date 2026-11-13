@@ -2,6 +2,7 @@ import axios from 'axios'
 import { useAuth0 } from '@auth0/auth0-vue'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000'
+const AUTH0_AUDIENCE = import.meta.env.VITE_AUTH0_AUDIENCE || 'http://localhost:3000'
 
 export function useApi() {
   const { getAccessTokenSilently } = useAuth0()
@@ -11,7 +12,7 @@ export function useApi() {
     try {
       token = await getAccessTokenSilently({
         authorizationParams: {
-          audience: 'http://localhost:3000'
+          audience: AUTH0_AUDIENCE
         }
       })
     } catch (e) {
@@ -49,16 +50,26 @@ export function useApi() {
     return client.delete(`/api/beneficiaries/${id}`)
   }
 
-  // Priority Management & ML Triage Scoring
-  const getBeneficiaryPriorities = async (params = {}) => {
+  // Automated Triage Intelligence Endpoints
+  const getTriageQueue = async (params = {}) => {
     const client = await createClient()
     const query = new URLSearchParams(params).toString()
-    return client.get(`/api/ml/priority${query ? `?${query}` : ''}`)
+    return client.get(`/api/triage/queue${query ? `?${query}` : ''}`)
   }
 
-  const updatePriorityOverride = async (beneficiaryId, payload) => {
+  const triggerTriageAssessment = async (id) => {
     const client = await createClient()
-    return client.post(`/api/ml/priority/${beneficiaryId}/override`, payload)
+    return client.post(`/api/triage/assess/${id}`)
+  }
+
+  const getTriageExplanation = async (id) => {
+    const client = await createClient()
+    return client.get(`/api/triage/explain/${id}`)
+  }
+
+  const submitTriageOverride = async (id, payload) => {
+    const client = await createClient()
+    return client.post(`/api/triage/${id}/override`, payload)
   }
 
   // Duplicate Queue & Batch Processing (Mounted under /api/ml)
@@ -150,8 +161,6 @@ export function useApi() {
     registerBeneficiary,
     getBeneficiaries,
     deleteBeneficiary,
-    getBeneficiaryPriorities,
-    updatePriorityOverride,
     getDuplicates,
     resolveDuplicate,
     uploadBatchScan,
@@ -166,6 +175,10 @@ export function useApi() {
     getAffectedBeneficiaries,
     getAssistanceRecords,
     recordAssistanceIntervention,
-    updateAssistanceStatus
+    updateAssistanceStatus,
+    getTriageQueue,
+    triggerTriageAssessment,
+    getTriageExplanation,
+    submitTriageOverride,
   }
 }

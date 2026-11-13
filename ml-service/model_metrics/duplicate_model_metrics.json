@@ -1,0 +1,51 @@
+{
+    "run_id": "20261111_203107",
+    "model_type": "RandomForestClassifier",
+    "evaluation_split": "stratified held-out test set",
+    "test_sample_count": 18130,
+    "evaluation_timestamp": "2026-11-11",
+    "validation_comparisons": [
+        {
+            "Model": "Logistic Regression (Baseline)",
+            "Accuracy": 0.9995587180760108,
+            "Precision": 1.0,
+            "Recall": 0.9683794466403162,
+            "F1-Score": 0.9839357429718876
+        },
+        {
+            "Model": "SVM (Challenger)",
+            "Accuracy": 0.9997241987975067,
+            "Precision": 0.996,
+            "Recall": 0.9841897233201581,
+            "F1-Score": 0.9900596421471173
+        },
+        {
+            "Model": "Random Forest (Champion)",
+            "Accuracy": 0.9998345192785041,
+            "Precision": 0.98828125,
+            "Recall": 1.0,
+            "F1-Score": 0.9941060903732809
+        }
+    ],
+    "final_test_evaluation": {
+        "Accuracy": 0.9997793712079427,
+        "Precision": 0.9920948616600791,
+        "Recall": 0.9920948616600791,
+        "F1-Score": 0.9920948616600791,
+        "Confusion_Matrix": [
+            [
+                17875,
+                2
+            ],
+            [
+                2,
+                251
+            ]
+        ],
+        "Feature_Importances": {
+            "name_jaro_winkler": 0.2889,
+            "national_id_levenshtein": 0.4325,
+            "dob_similarity": 0.2786
+        }
+    }
+}
