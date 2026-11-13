@@ -88,12 +88,27 @@
 
         <div class="form-group">
           <label class="form-label">Residential Ward / Sub-location <span class="required">*</span></label>
-          <select v-model.number="benData.location_id" required class="custom-select">
-            <option disabled value="">Select Residence (e.g., Mukuru, Mathare, South C)</option>
-            <option v-for="loc in locations" :key="loc.id" :value="loc.id">
-              {{ loc.ward }} ({{ loc.sub_county }}) - {{ loc.community || loc.county }}
-            </option>
-          </select>
+          <div class="input-wrapper search-autocomplete-wrapper">
+            <input
+              v-model="locationSearch"
+              type="text"
+              autocomplete="off"
+              placeholder="Type a Nairobi ward, e.g. Kilimani"
+              class="custom-input"
+              @input="onLocationSearchInput"
+              @focus="showLocationSuggestions = true"
+              @blur="hideLocationSuggestions"
+              @keydown.escape="showLocationSuggestions = false"
+            />
+            <ul v-if="showLocationSuggestions && filteredNairobiLocations.length" class="nominatim-dropdown">
+              <li v-for="loc in filteredNairobiLocations" :key="loc.id" @mousedown.prevent="selectNairobiLocation(loc)">
+                <strong>{{ loc.ward }}</strong>
+                <small>{{ loc.sub_county }}, Nairobi</small>
+              </li>
+            </ul>
+            <p v-else-if="showLocationSuggestions && locationSearch.trim() && !filteredNairobiLocations.length"
+              class="location-search-empty">No matching Nairobi wards.</p>
+          </div>
         </div>
 
         <div class="form-group">
@@ -196,11 +211,6 @@
       </div>
     </form>
 
-    <!-- Feedback Banner -->
-    <div v-if="responseMessage" :class="['alert-banner', responseType]">
-      <font-awesome-icon :icon="responseType === 'success' ? 'circle-check' : 'triangle-exclamation'" />
-      <span>{{ responseMessage }}</span>
-    </div>
   </div>
 </template>
 
@@ -215,8 +225,20 @@ const { addToast } = useToast()
 const activeForm = ref('beneficiary')
 const institutions = ref([])
 const locations = ref([])
+const locationSearch = ref('')
+const showLocationSuggestions = ref(false)
 const placeSuggestions = ref([])
 let searchDebounce = null
+
+const filteredNairobiLocations = computed(() => {
+  const query = locationSearch.value.trim().toLowerCase()
+  if (!query) return []
+
+  return locations.value
+    .filter(location => location.county?.toLowerCase() === 'nairobi')
+    .filter(location => `${location.ward} ${location.sub_county}`.toLowerCase().includes(query))
+    .slice(0, 30)
+})
 
 // Registration Number Preview
 const benRegNoPreview = computed(() => `STR-${new Date().getFullYear()}-AUTO`)
@@ -258,9 +280,24 @@ const instData = reactive({
   location_id: ''
 })
 
-const responseMessage = ref('')
-const responseType = ref('')
 const isLoading = ref(false)
+
+const onLocationSearchInput = () => {
+  benData.location_id = ''
+  showLocationSuggestions.value = true
+}
+
+const selectNairobiLocation = (location) => {
+  benData.location_id = location.id
+  locationSearch.value = `${location.ward} (${location.sub_county})`
+  showLocationSuggestions.value = false
+}
+
+const hideLocationSuggestions = () => {
+  setTimeout(() => {
+    showLocationSuggestions.value = false
+  }, 120)
+}
 
 const filterDigitsOnly = (e) => {
   benData.national_identification_number = e.target.value.replace(/\D/g, '')
@@ -323,9 +360,12 @@ onMounted(async () => {
 })
 
 const submitBeneficiaryRegistration = async () => {
+  if (!benData.location_id) {
+    addToast('Choose a Nairobi ward from the suggestions.', 'error')
+    return
+  }
+
   isLoading.value = true
-  responseMessage.value = ''
-  responseType.value = ''
 
   try {
     const response = await registerBeneficiary({
@@ -342,9 +382,7 @@ const submitBeneficiaryRegistration = async () => {
     })
 
     if (response.status === 201) {
-      responseType.value = 'success'
-      responseMessage.value = response.data.message || 'Beneficiary registered successfully.'
-      addToast('Beneficiary registered successfully.', 'success')
+      addToast(response.data.message || 'Beneficiary registered successfully.', 'success')
       benData.full_name = ''
       benData.email = ''
       benData.phone = ''
@@ -352,20 +390,17 @@ const submitBeneficiaryRegistration = async () => {
       benData.date_of_birth = ''
       benData.institution_id = ''
       benData.location_id = ''
+      locationSearch.value = ''
       benData.income_index = 3
       benData.bursary_dependence = 1
       benData.displacement_history = 0
     } else if (response.status === 202) {
-      responseType.value = 'warning'
       const confidencePct = response.data.confidence ? (response.data.confidence * 100).toFixed(0) : '0'
-      responseMessage.value = `Flagged (${confidencePct}% Match): ${response.data.message}`
-      addToast('Record flagged for review in Duplicates Queue.', 'warning')
+      addToast(`Flagged (${confidencePct}% match). Record sent to Duplicates Queue.`, 'warning')
     }
   } catch (error) {
     const errorData = error.response?.data
-    responseType.value = 'error'
-    responseMessage.value = errorData?.error || errorData?.message || 'Registration failed.'
-    addToast('Registration failed.', 'error')
+    addToast(errorData?.error || errorData?.message || 'Registration failed.', 'error')
   } finally {
     isLoading.value = false
   }
@@ -373,8 +408,6 @@ const submitBeneficiaryRegistration = async () => {
 
 const submitInstitutionRegistration = async () => {
   isLoading.value = true
-  responseMessage.value = ''
-  responseType.value = ''
   try {
     await registerInstitution({
       name: instData.name.trim(),
@@ -385,8 +418,6 @@ const submitInstitutionRegistration = async () => {
       longitude: instData.longitude,
       location_id: parseInt(instData.location_id, 10)
     })
-    responseType.value = 'success'
-    responseMessage.value = 'Institution onboarded successfully.'
     addToast('Institution onboarded successfully.', 'success')
     instData.name = ''
     instData.type = 'University'
@@ -399,9 +430,7 @@ const submitInstitutionRegistration = async () => {
     institutions.value = instRes.data.data || []
   } catch (error) {
     console.error('Institution onboarding failed:', error)
-    responseType.value = 'error'
-    responseMessage.value = error.response?.data?.error || error.response?.data?.message || 'Failed to onboard institution.'
-    addToast(responseMessage.value, 'error')
+    addToast(error.response?.data?.error || error.response?.data?.message || 'Failed to onboard institution.', 'error')
   } finally {
     isLoading.value = false
   }
@@ -689,6 +718,27 @@ const submitInstitutionRegistration = async () => {
   border-bottom: 1px solid #f1f5f9;
 }
 
+.location-search-empty {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  margin: 4px 0 0;
+  padding: 10px 14px;
+  color: #64748b;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2);
+}
+
+#app-viewport.dark-theme .location-search-empty {
+  color: #94a3b8;
+  background: #1e293b;
+  border-color: #334155;
+}
+
 #app-viewport.dark-theme .nominatim-dropdown li {
   border-bottom-color: rgba(255, 255, 255, 0.05);
 }
@@ -772,32 +822,4 @@ const submitInstitutionRegistration = async () => {
   cursor: not-allowed;
 }
 
-.alert-banner {
-  margin-top: 14px;
-  padding: 12px 16px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 600;
-  font-size: 0.88rem;
-}
-
-.alert-banner.success {
-  background: #dcfce7;
-  color: #15803d;
-  border: 1px solid #bbf7d0;
-}
-
-.alert-banner.warning {
-  background: #fef3c7;
-  color: #b45309;
-  border: 1px solid #fde68a;
-}
-
-.alert-banner.error {
-  background: #fee2e2;
-  color: #991b1b;
-  border: 1px solid #fecaca;
-}
 </style>
