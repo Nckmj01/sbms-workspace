@@ -187,15 +187,6 @@
             class="custom-input" />
         </div>
 
-        <div class="form-group full-width">
-          <label class="form-label">Geographical Zone / County <span class="required">*</span></label>
-          <select v-model.number="instData.location_id" required disabled class="custom-select disabled-input">
-            <option disabled value="">Select Geographical Location</option>
-            <option v-for="loc in locations" :key="loc.id" :value="loc.id">
-              {{ loc.county }} - {{ loc.sub_county }} ({{ loc.ward }})
-            </option>
-          </select>
-        </div>
       </div>
 
       <div class="form-actions">
@@ -382,6 +373,8 @@ const submitBeneficiaryRegistration = async () => {
 
 const submitInstitutionRegistration = async () => {
   isLoading.value = true
+  responseMessage.value = ''
+  responseType.value = ''
   try {
     await registerInstitution({
       name: instData.name.trim(),
@@ -392,8 +385,11 @@ const submitInstitutionRegistration = async () => {
       longitude: instData.longitude,
       location_id: parseInt(instData.location_id, 10)
     })
+    responseType.value = 'success'
+    responseMessage.value = 'Institution onboarded successfully.'
     addToast('Institution onboarded successfully.', 'success')
     instData.name = ''
+    instData.type = 'University'
     instData.contact_email = ''
     instData.address = ''
     instData.latitude = null
@@ -402,7 +398,10 @@ const submitInstitutionRegistration = async () => {
     const instRes = await getInstitutions()
     institutions.value = instRes.data.data || []
   } catch (error) {
-    addToast('Failed to onboard institution.', 'error')
+    console.error('Institution onboarding failed:', error)
+    responseType.value = 'error'
+    responseMessage.value = error.response?.data?.error || error.response?.data?.message || 'Failed to onboard institution.'
+    addToast(responseMessage.value, 'error')
   } finally {
     isLoading.value = false
   }

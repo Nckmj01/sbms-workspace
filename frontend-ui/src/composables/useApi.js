@@ -111,6 +111,11 @@ export function useApi() {
     return client.get('/api/institutions')
   }
 
+  const registerInstitution = async (payload) => {
+    const client = await createClient()
+    return client.post('/api/beneficiaries/institution', payload)
+  }
+
   const getLocations = async () => {
     const client = await createClient()
     return client.get('/api/locations')
@@ -178,6 +183,7 @@ export function useApi() {
     getModelMetrics,
     getAuditStream,
     getInstitutions,
+    registerInstitution,
     getLocations,
     getBeneficiariesDirectory,
     getBeneficiaryById,
