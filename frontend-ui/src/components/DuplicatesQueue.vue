@@ -27,6 +27,9 @@
           <option value="90">> 90% Similarity</option>
         </select>
       </div>
+      <button v-if="isSystemAdmin" @click="runReviewedRetraining" :disabled="isRetraining" class="btn secondary-btn">
+        {{ isRetraining ? 'Evaluating reviewed feedback…' : 'Train from reviewed feedback' }}
+      </button>
     </div>
 
     <!-- Data Table Frame -->
@@ -113,8 +116,8 @@
     <div v-if="selectedItem" class="modal-overlay" @click.self="selectedItem = null">
       <div class="modal-content modal-content-large">
         <div class="modal-header">
-          <h2>Duplicate Resolution View</h2>
-          <p class="modal-subtext">Compare side-by-side attributes before recording an audit resolution decision.</p>
+          <h2>Review Potential Duplicate</h2>
+          <p class="modal-subtext">Compare the saved record with the pending registration, then record the review outcome.</p>
         </div>
 
         <div class="comparison-grid">
@@ -125,6 +128,9 @@
               <p><strong>Name:</strong> {{ selectedItem.existingRecordName }}</p>
               <p><strong>DOB:</strong> {{ selectedItem.existingDob }}</p>
               <p><strong>Reg No:</strong> {{ selectedItem.existingRegNo }}</p>
+              <p><strong>National ID:</strong> {{ selectedItem.existingRecord?.national_identification_number || 'Not available' }}</p>
+              <p><strong>Email:</strong> {{ selectedItem.existingRecord?.email || 'Not available' }}</p>
+              <p><strong>Phone:</strong> {{ selectedItem.existingRecord?.phone || 'Not available' }}</p>
             </div>
           </div>
 
@@ -135,19 +141,25 @@
               <p><strong>Name:</strong> {{ selectedItem.newRecordName }}</p>
               <p><strong>DOB:</strong> {{ selectedItem.newDob }}</p>
               <p><strong>Reg No:</strong> {{ selectedItem.newRegNo }}</p>
+              <p><strong>National ID:</strong> {{ selectedItem.newRecordData?.national_identification_number || 'Not available' }}</p>
+              <p><strong>Email:</strong> {{ selectedItem.newRecordData?.email || 'Not available' }}</p>
+              <p><strong>Phone:</strong> {{ selectedItem.newRecordData?.phone || 'Not available' }}</p>
             </div>
           </div>
         </div>
 
         <div class="similarity-banner">
-          <span class="banner-score font-mono">Calculated Model Similarity: {{ selectedItem.score }}%</span>
+          <span class="banner-score font-mono">Model score: {{ selectedItem.score }}%</span>
           <span class="banner-note">(Field mismatch detected: {{ selectedItem.mismatchField || 'Spelling variant' }})</span>
         </div>
 
         <h4 class="resolution-title">Resolution Actions:</h4>
+        <p class="resolution-note">Confirming a duplicate keeps the existing record and does not create the pending record. Keeping both creates the pending registration as a separate beneficiary. Rejecting the submission does not label the pair for model training.</p>
+        <label class="review-note-label" for="duplicate-review-note">Review note (required when rejecting)</label>
+        <textarea id="duplicate-review-note" v-model="resolutionNote" maxlength="500" rows="2" placeholder="Record the reason for rejecting this submission, or add context for the review."></textarea>
         <div class="resolution-actions">
-          <button @click="executeResolution('Merged')" :disabled="isResolving" class="btn action-primary">Merge Records</button>
-          <button @click="executeResolution('Kept Both')" :disabled="isResolving" class="btn action-secondary">Keep Both (Non-Duplicate)</button>
+          <button @click="executeResolution('Confirmed Duplicate')" :disabled="isResolving" class="btn action-primary">Confirm Duplicate</button>
+          <button @click="executeResolution('Kept Both')" :disabled="isResolving" class="btn action-secondary">Keep Both (Not a Duplicate)</button>
           <button @click="executeResolution('Rejected')" :disabled="isResolving" class="btn action-danger">Reject New Submission</button>
         </div>
 
@@ -158,22 +170,27 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { useAuth0 } from '@auth0/auth0-vue'
 import { useApi } from '../composables/useApi'
 import { useToast } from '../composables/useToast'
 import { loadUserPreferences } from '../composables/useUserPreferences'
 
-const { getDuplicates, resolveDuplicate, uploadBatchScan } = useApi()
+const { getDuplicates, resolveDuplicate, uploadBatchScan, retrainDuplicateModel } = useApi()
 const { addToast } = useToast()
+const auth0 = useAuth0()
+const isSystemAdmin = computed(() => Boolean(auth0.user.value?.['https://sbms.org/roles']?.includes('System Admin')))
 
 const filterScore = ref(loadUserPreferences().defaultDuplicateThreshold)
 const queue = ref([])
 const selectedItem = ref(null)
+const resolutionNote = ref('')
 
 const isUploadModalOpen = ref(false)
 const selectedFile = ref(null)
 const isUploading = ref(false)
 const isResolving = ref(false)
+const isRetraining = ref(false)
 
 const fetchQueue = async () => {
   try {
@@ -186,6 +203,7 @@ const fetchQueue = async () => {
 
 const openReviewModal = (item) => {
   selectedItem.value = item
+  resolutionNote.value = ''
 }
 
 const closeUploadModal = () => {
@@ -245,17 +263,45 @@ const handleBatchUpload = async () => {
 
 const executeResolution = async (actionType) => {
   if (!selectedItem.value) return
+  if (actionType === 'Rejected' && !resolutionNote.value.trim()) {
+    addToast('Enter a reason before rejecting the submission.', 'error')
+    return
+  }
 
   isResolving.value = true
   try {
-    await resolveDuplicate(selectedItem.value.flagId, actionType, selectedItem.value.newRecordId)
-  } catch (error) {
-    console.warn("API response parsing notice:", error)
-  } finally {
-    addToast(`Flag resolved successfully as '${actionType}'.`, 'success')
+    const resolved = await resolveDuplicate(selectedItem.value.flagId, actionType, resolutionNote.value.trim())
+    const feedbackRecorded = Boolean(resolved.data.feedbackRecorded)
+    const created = resolved.data.createdBeneficiary
+    const message = actionType === 'Kept Both'
+      ? `Pending registration added as ${created?.registration_number || 'a separate beneficiary'}; human label saved for model learning.`
+      : actionType === 'Confirmed Duplicate'
+        ? 'Duplicate confirmed; human label saved for model learning.'
+        : 'Submission rejected; no model label was recorded.'
+    addToast(feedbackRecorded ? message : `Flag resolved as '${actionType}'.`, 'success')
     queue.value = queue.value.filter(i => i.flagId !== selectedItem.value.flagId)
     selectedItem.value = null
+    resolutionNote.value = ''
+  } catch (error) {
+    addToast(error.response?.data?.error || 'Could not resolve this duplicate flag.', 'error')
+  } finally {
     isResolving.value = false
+  }
+}
+
+const runReviewedRetraining = async () => {
+  isRetraining.value = true
+  try {
+    const response = await retrainDuplicateModel()
+    const metrics = response.data.metrics
+    const result = metrics?.candidate_deployed
+      ? `Reviewed-pair model deployed. Holdout F1: ${(metrics.candidate_holdout_metrics.f1 * 100).toFixed(1)}%.`
+      : `Candidate evaluated but not deployed. Holdout F1: ${(metrics?.candidate_holdout_metrics?.f1 * 100).toFixed(1)}%.`
+    addToast(result, 'success')
+  } catch (error) {
+    addToast(error.response?.data?.error || 'Reviewed-pair retraining could not be completed.', 'error')
+  } finally {
+    isRetraining.value = false
   }
 }
 

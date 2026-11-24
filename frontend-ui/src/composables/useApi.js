@@ -78,9 +78,14 @@ export function useApi() {
     return client.get(`/api/ml/duplicates?threshold=${threshold}`)
   }
 
-  const resolveDuplicate = async (flagId, action, targetRecordId) => {
+  const resolveDuplicate = async (flagId, action, resolutionNote = '') => {
     const client = await createClient()
-    return client.post(`/api/ml/duplicates/${flagId}/resolve`, { action, targetRecordId })
+    return client.post(`/api/ml/duplicates/${flagId}/resolve`, { action, resolution_note: resolutionNote })
+  }
+
+  const retrainDuplicateModel = async () => {
+    const client = await createClient()
+    return client.post('/api/ml/duplicates/retrain')
   }
 
   const uploadBatchScan = async (formData) => {
@@ -178,6 +183,7 @@ export function useApi() {
     deleteBeneficiary,
     getDuplicates,
     resolveDuplicate,
+    retrainDuplicateModel,
     uploadBatchScan,
     getAnalyticsSummary,
     getModelMetrics,

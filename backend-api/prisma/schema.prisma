@@ -144,13 +144,28 @@ model AuditLog {
 
 model ActiveLearningFeedback {
   id                      String   @id @default(uuid())
+  duplicateFlagId         String?  @unique
   record_1                String
   record_2                String
   name_jaro_winkler       Float
   national_id_levenshtein Float
+  dob_similarity          Float    @default(0.5)
   human_label             Int
+  review_action           String  @default("Legacy feedback")
+  reviewedBy              String?
 
   createdAt               DateTime @default(now())
+}
+
+model DuplicateModelArtifact {
+  id         String   @id @default(uuid())
+  version    String   @unique
+  modelBytes Bytes    @db.ByteA
+  metrics    Json     @db.JsonB
+  isActive   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([isActive, createdAt])
 }
 
 model DuplicateFlag {
@@ -164,6 +179,13 @@ model DuplicateFlag {
   newRecordName      String
   newDob             String
   newRegNo           String
+  newRecordData      Json?    @db.JsonB
+  matchFeatures      Json?    @db.JsonB
+  modelVersion       String?
+  decisionSource     String?
+  resolutionNote     String?
+  reviewedBy         String?
+  resolvedAt         DateTime?
   score              Float
   status             String   @default("Pending")
   mismatchField      String?

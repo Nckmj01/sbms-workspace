@@ -43,12 +43,23 @@
 
       <div class="kpi-card highlight-card">
         <div class="kpi-top">
-          <span class="kpi-title">Duplicate Model Accuracy</span>
-          <span class="kpi-badge success">Random Forest</span>
+          <span class="kpi-title">Duplicate Benchmark Accuracy</span>
+          <span class="kpi-badge neutral">Febrl2</span>
         </div>
         <div class="kpi-value">{{ formatMetric(mlMetrics?.duplicate?.accuracy) }}</div>
         <div class="kpi-subtext">Precision {{ formatMetric(mlMetrics?.duplicate?.precision) }} · Recall {{ formatMetric(mlMetrics?.duplicate?.recall) }} · F1 {{ formatMetric(mlMetrics?.duplicate?.f1) }}</div>
         <div class="kpi-subtext">Held-out test samples: {{ mlMetrics?.duplicate?.testSamples ?? 'Unavailable' }}</div>
+        <div class="kpi-subtext">Benchmark pair evaluation; it does not measure registration-flow performance.</div>
+      </div>
+
+      <div v-if="mlMetrics?.duplicateReviewedRegistration" class="kpi-card highlight-card">
+        <div class="kpi-top">
+          <span class="kpi-title">Reviewed Registration-Pair Holdout F1</span>
+          <span class="kpi-badge success">{{ mlMetrics.duplicateReviewedRegistration.candidate_deployed ? 'Deployed' : 'Evaluation' }}</span>
+        </div>
+        <div class="kpi-value">{{ formatMetric(mlMetrics.duplicateReviewedRegistration.candidate_holdout_metrics?.f1) }}</div>
+        <div class="kpi-subtext">Precision {{ formatMetric(mlMetrics.duplicateReviewedRegistration.candidate_holdout_metrics?.precision) }} · Recall {{ formatMetric(mlMetrics.duplicateReviewedRegistration.candidate_holdout_metrics?.recall) }}</div>
+        <div class="kpi-subtext">{{ mlMetrics.duplicateReviewedRegistration.holdout_count }} holdout pairs from {{ mlMetrics.duplicateReviewedRegistration.sample_count }} officer-reviewed registration candidates.</div>
       </div>
 
       <div class="kpi-card highlight-card">
@@ -252,11 +263,12 @@ const exportReportCSV = () => {
     `Active Beneficiaries,${summary.value.activeBeneficiaries || 0}`,
     `Assistance Interventions,${summary.value.totalAssistanceRecords || 0}`,
     `Duplicate Flags,${summary.value.totalDuplicateFlags || 0}`,
-    `Duplicate model accuracy,${formatMetric(mlMetrics.value?.duplicate?.accuracy)}`,
-    `Duplicate model precision,${formatMetric(mlMetrics.value?.duplicate?.precision)}`,
-    `Duplicate model recall,${formatMetric(mlMetrics.value?.duplicate?.recall)}`,
-    `Duplicate model F1,${formatMetric(mlMetrics.value?.duplicate?.f1)}`,
-    `Duplicate test samples,${mlMetrics.value?.duplicate?.testSamples ?? 'Unavailable'}`,
+    `Duplicate Febrl2 benchmark accuracy,${formatMetric(mlMetrics.value?.duplicate?.accuracy)}`,
+    `Duplicate Febrl2 benchmark precision,${formatMetric(mlMetrics.value?.duplicate?.precision)}`,
+    `Duplicate Febrl2 benchmark recall,${formatMetric(mlMetrics.value?.duplicate?.recall)}`,
+    `Duplicate Febrl2 benchmark F1,${formatMetric(mlMetrics.value?.duplicate?.f1)}`,
+    `Duplicate Febrl2 benchmark test samples,${mlMetrics.value?.duplicate?.testSamples ?? 'Unavailable'}`,
+    `Reviewed registration candidate holdout F1,${formatMetric(mlMetrics.value?.duplicateReviewedRegistration?.candidate_holdout_metrics?.f1)}`,
     `Triage model accuracy,${formatMetric(mlMetrics.value?.triage?.accuracy)}`,
     `Triage model macro F1,${formatMetric(mlMetrics.value?.triage?.macroF1)}`,
     `Triage model weighted F1,${formatMetric(mlMetrics.value?.triage?.weightedF1)}`,

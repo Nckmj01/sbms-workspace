@@ -6,7 +6,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "seed": "node prisma/seed.js"
+    "seed": "node prisma/seed.js",
+    "evaluate:duplicates": "node scripts/evaluate-duplicate-flow.js"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

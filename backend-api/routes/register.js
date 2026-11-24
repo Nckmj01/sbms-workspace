@@ -1,11 +1,16 @@
 const express = require('express');
 const router = express.Router();
 const { PrismaClient } = require('@prisma/client');
-const jaroWinkler = require('jaro-winkler');
-const levenshtein = require('fast-levenshtein');
 const { auth } = require('express-oauth2-jwt-bearer');
 const auditLogMiddleware = require('../middleware/audit');
 const { authorizeRoles, maskSensitiveData } = require('../middleware/authRbac');
+const {
+  compareBeneficiaries,
+  fallbackDecision,
+  isCandidate,
+  normalizeNationalId,
+} = require('../utils/duplicateMatching');
+const { createBeneficiaryWithInitialTriage } = require('../utils/createBeneficiary');
 
 const prisma = new PrismaClient();
 
@@ -15,19 +20,6 @@ const checkJwt = auth({
 });
 
 const { ML_DUPLICATE_URL } = require('../config/serviceUrls');
-
-function getLevenshteinSimilarity(str1, str2) {
-  if (!str1 || !str2) return 0.0;
-  const s1 = String(str1).toLowerCase().trim();
-  const s2 = String(str2).toLowerCase().trim();
-  if (s1 === s2) return 1.0;
-
-  const distance = levenshtein.get(s1, s2);
-  const maxLength = Math.max(s1.length, s2.length);
-  if (maxLength === 0) return 1.0;
-
-  return 1 - (distance / maxLength);
-}
 
 const handleRegistration = async (req, res) => {
   try {
@@ -60,68 +52,67 @@ const handleRegistration = async (req, res) => {
     }
 
     // Ensure national ID is stored clean (digits only)
-    const cleanNationalID = String(national_identification_number).replace(/\D/g, '');
+    const cleanNationalID = normalizeNationalId(national_identification_number);
 
     // Resolve location_id from selected institution if not explicitly passed
+    institution_id = Number.parseInt(institution_id, 10);
+    if (!Number.isInteger(institution_id) || institution_id <= 0) {
+      return res.status(400).json({ error: 'A valid institution is required.' });
+    }
+    const institution = await prisma.institution.findUnique({ where: { id: institution_id } });
+    if (!institution) {
+      return res.status(400).json({ error: 'The selected institution does not exist.' });
+    }
     let finalLocationId = location_id ? parseInt(location_id, 10) : null;
-    if (!finalLocationId && institution_id) {
-      const inst = await prisma.institution.findUnique({
-        where: { id: parseInt(institution_id, 10) }
-      });
-      finalLocationId = inst?.location_id || null;
+    if (!finalLocationId) finalLocationId = institution.location_id || null;
+    if (finalLocationId && !(await prisma.location.findUnique({ where: { id: finalLocationId } }))) {
+      return res.status(400).json({ error: 'The selected location does not exist.' });
     }
 
     const existingStudents = await prisma.beneficiary.findMany();
 
     for (const student of existingStudents) {
-      const name_jaro = jaroWinkler(full_name.toLowerCase(), student.full_name.toLowerCase());
-      const id_sim = getLevenshteinSimilarity(
-        cleanNationalID,
-        student.national_identification_number
-      );
+      const features = compareBeneficiaries({ ...req.body, full_name, national_identification_number: cleanNationalID, date_of_birth }, student);
+      if (!isCandidate(features)) continue;
 
-      const dob1 = date_of_birth ? new Date(date_of_birth).toISOString().split('T')[0] : '';
-      const dob2 = student.date_of_birth ? new Date(student.date_of_birth).toISOString().split('T')[0] : '';
-      const dob_sim = (dob1 && dob2) ? getLevenshteinSimilarity(dob1, dob2) : 0.5;
-
-      if (name_jaro < 0.60 && id_sim < 0.60) continue;
-
-      let isDuplicate = false;
-      let probability = 0.0;
+      let decision;
 
       try {
         const mlResponse = await fetch(ML_DUPLICATE_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name_jaro_winkler: name_jaro,
-            national_id_levenshtein: id_sim,
-            dob_similarity: dob_sim
-          })
+          body: JSON.stringify(features)
         });
 
         if (mlResponse.ok) {
           const mlData = await mlResponse.json();
-          isDuplicate = Boolean(mlData.is_duplicate);
-          probability = typeof mlData.duplicate_probability === 'number' ? mlData.duplicate_probability : 0.85;
+          decision = { ...mlData, decision_source: 'model' };
         } else {
-          // Heuristic fallback if ML service returns non-200
-          if (name_jaro >= 0.85 || id_sim >= 0.90) {
-            isDuplicate = true;
-            probability = Math.max(name_jaro, id_sim);
-          }
+          decision = fallbackDecision(features);
         }
-      } catch (mlErr) {
-        // Heuristic fallback if ML service is cold or unreachable
-        if (name_jaro >= 0.85 || id_sim >= 0.90) {
-          isDuplicate = true;
-          probability = Math.max(name_jaro, id_sim);
-        }
+      } catch (_) {
+        decision = fallbackDecision(features);
       }
 
-      if (isDuplicate) {
+      if (decision.is_duplicate) {
         const generatedFlagId = `FLG-${Date.now().toString().slice(-6)}`;
+        const probability = typeof decision.duplicate_probability === 'number' ? decision.duplicate_probability : 0.85;
         const confidenceScore = parseFloat((probability * 100).toFixed(1));
+        const pendingRecord = {
+          registration_number,
+          full_name,
+          email,
+          phone,
+          national_identification_number: cleanNationalID,
+          date_of_birth: date_of_birth || null,
+          institution_id,
+          location_id: finalLocationId,
+          income_index: req.body.income_index,
+          is_informal_settlement: req.body.is_informal_settlement,
+          bursary_dependence: req.body.bursary_dependence,
+          commute_distance_km: req.body.commute_distance_km,
+          displacement_history: req.body.displacement_history,
+        };
 
         await prisma.duplicateFlag.create({
           data: {
@@ -134,9 +125,13 @@ const handleRegistration = async (req, res) => {
             newRecordName: full_name,
             newDob: date_of_birth ? new Date(date_of_birth).toISOString().split('T')[0] : 'N/A',
             newRegNo: registration_number,
+            newRecordData: pendingRecord,
+            matchFeatures: features,
+            modelVersion: decision.model_version || null,
+            decisionSource: decision.decision_source,
             score: confidenceScore,
             status: 'Pending',
-            mismatchField: name_jaro < id_sim ? 'Name variation' : 'National ID mismatch'
+            mismatchField: features.name_jaro_winkler < features.national_id_levenshtein ? 'Name variation' : 'National ID mismatch'
           }
         });
 
@@ -151,76 +146,17 @@ const handleRegistration = async (req, res) => {
       }
     }
 
-    // Auto-enrich informal settlement flag based on known Nairobi settlement locations
-    let isInformal = false;
-    let locationDetails = null;
-
-    if (finalLocationId) {
-      locationDetails = await prisma.location.findUnique({
-        where: { id: finalLocationId }
-      });
-      if (locationDetails) {
-        const communityLower = (locationDetails.community || '').toLowerCase();
-        const wardLower = (locationDetails.ward || '').toLowerCase();
-        if (
-          communityLower.includes('mukuru') ||
-          communityLower.includes('mathare') ||
-          communityLower.includes('kibera') ||
-          communityLower.includes('gatwekera') ||
-          wardLower.includes('kwa njenga') ||
-          wardLower.includes('mabatini')
-        ) {
-          isInformal = true;
-        }
-      }
-    }
-
-    const newStudent = await prisma.beneficiary.create({
-      data: {
-        registration_number,
-        full_name,
-        email,
-        phone,
-        national_identification_number: cleanNationalID,
-        date_of_birth: date_of_birth ? new Date(date_of_birth) : null,
-        institution_id: parseInt(institution_id, 10) || 1,
-        location_id: finalLocationId,
-        income_index: req.body.income_index ? parseInt(req.body.income_index, 10) : 3,
-        is_informal_settlement: req.body.is_informal_settlement !== undefined ? Boolean(req.body.is_informal_settlement) : isInformal,
-        bursary_dependence: req.body.bursary_dependence !== undefined ? parseInt(req.body.bursary_dependence, 10) : 1,
-        commute_distance_km: req.body.commute_distance_km ? parseFloat(req.body.commute_distance_km) : 4.0,
-        displacement_history: req.body.displacement_history ? parseInt(req.body.displacement_history, 10) : 0,
-        communication_preference: {
-          create: { permitted_channels: 'SMS', consent_status: true }
-        }
-      }
-    });
-
-    // Auto-compute baseline initial triage assessment in PostgreSQL
-    const floodZone = locationDetails?.is_flood_zone || false;
-    const incomeIdx = newStudent.income_index || 3;
-    let initialTier = 0;
-    let initialLabel = 'Tier 3: General Support';
-
-    if (floodZone && incomeIdx <= 2) {
-      initialTier = 2;
-      initialLabel = 'Tier 1: Emergency Disbursal';
-    } else if (floodZone || incomeIdx <= 2) {
-      initialTier = 1;
-      initialLabel = 'Tier 2: Priority Aid';
-    }
-
-    await prisma.triageAssessment.create({
-      data: {
-        beneficiary_id: newStudent.id,
-        triage_tier: initialTier,
-        tier_label: initialLabel,
-        confidence: 0.88,
-        justification_text: `Initial registration profile triaged via ${locationDetails?.community || 'sub-location'} flood and HEF Band ${incomeIdx} parameters.`,
-        model_version: 'XGBoost_Triage_v1',
-        is_override: false
-      }
-    });
+    const newStudent = await prisma.$transaction((tx) => createBeneficiaryWithInitialTriage(tx, {
+      ...req.body,
+      registration_number,
+      full_name,
+      email,
+      phone,
+      national_identification_number: cleanNationalID,
+      date_of_birth,
+      institution_id,
+      location_id: finalLocationId,
+    }));
 
     res.status(201).json({
       status: "success",

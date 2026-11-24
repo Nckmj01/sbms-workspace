@@ -1,10 +1,10 @@
 const express = require('express');
 const { PrismaClient } = require('@prisma/client');
 const multer = require('multer');
-const jaroWinkler = require('jaro-winkler');
-const levenshtein = require('fast-levenshtein');
 const { auth } = require('express-oauth2-jwt-bearer');
 const { authorizeRoles } = require('../middleware/authRbac');
+const { compareBeneficiaries, isCandidate, fallbackDecision } = require('../utils/duplicateMatching');
+const { createBeneficiaryWithInitialTriage } = require('../utils/createBeneficiary');
 
 const router = express.Router();
 const prisma = new PrismaClient();
@@ -15,7 +15,7 @@ const checkJwt = auth({
   issuerBaseURL: process.env.AUTH0_ISSUER_BASE_URL || 'https://dev-pontlaifk12m6bqz.us.auth0.com'
 });
 
-const { ML_DUPLICATE_URL } = require('../config/serviceUrls');
+const { ML_DUPLICATE_URL, ML_SERVICE_URL } = require('../config/serviceUrls');
 const REQUIRED_HEADERS = [
   'registration_number',
   'full_name',
@@ -26,30 +26,6 @@ const REQUIRED_HEADERS = [
 
 /* ----------------------------------------------------------------- */
 /* Helper utilities -------------------------------------------------- */
-function levenshteinSimilarity(a, b) {
-  if (!a || !b) return 0;
-  const s1 = String(a).toLowerCase().trim();
-  const s2 = String(b).toLowerCase().trim();
-  if (s1 === s2) return 1;
-  const dist = levenshtein.get(s1, s2);
-  const max = Math.max(s1.length, s2.length);
-  return max === 0 ? 1 : 1 - dist / max;
-}
-
-/* Combine name, ID and DOB similarity into ONE score (0‑1) */
-function calcSimilarity(record, student) {
-  const nameScore = jaroWinkler(record.full_name.toLowerCase(), student.full_name.toLowerCase());
-  const idScore   = levenshteinSimilarity(record.national_identification_number, student.national_identification_number);
-
-  // DOB similarity – treat missing DOB as neutral (0.5)
-  const dob1 = record.date_of_birth ? new Date(record.date_of_birth).toISOString().split('T')[0] : null;
-  const dob2 = student.date_of_birth ? new Date(student.date_of_birth).toISOString().split('T')[0] : null;
-  const dobScore = (dob1 && dob2) ? levenshteinSimilarity(dob1, dob2) : 0.5;
-
-  // Weighted average (you can tweak the weights if desired)
-  return (nameScore + idScore + dobScore) / 3;
-}
-
 /* CSV parsing (kept identical to your original version) */
 function parseCSV(csvText) {
   const clean = csvText.replace(/^\uFEFF/, '');
@@ -87,36 +63,150 @@ router.get('/duplicates', checkJwt, authorizeRoles('System Admin', 'Registration
       where,
       orderBy: { createdAt: 'desc' }
     });
-
-    res.json(flags);
+    const existingIds = [...new Set(flags.map((flag) => flag.existingRecordId))];
+    const existingRecords = await prisma.beneficiary.findMany({
+      where: { id: { in: existingIds } },
+      select: {
+        id: true,
+        full_name: true,
+        national_identification_number: true,
+        date_of_birth: true,
+        email: true,
+        phone: true,
+        registration_number: true,
+      },
+    });
+    const recordsById = new Map(existingRecords.map((record) => [record.id, record]));
+    res.json(flags.map((flag) => ({ ...flag, existingRecord: recordsById.get(flag.existingRecordId) || null })));
   } catch (error) {
     console.error('Error fetching duplicate queue:', error);
     res.status(500).json({ error: 'Failed to fetch duplicate queue from database.' });
   }
 });
 
+router.post('/duplicates/retrain', checkJwt, authorizeRoles('System Admin'), async (_req, res) => {
+  try {
+    const retrainToken = process.env.ML_RETRAIN_TOKEN;
+    if (!retrainToken) {
+      return res.status(503).json({ error: 'Reviewed-pair retraining is not configured on the hosting services.' });
+    }
+    const response = await fetch(`${ML_SERVICE_URL}/api/ml/retrain/duplicate`, {
+      method: 'POST',
+      headers: { 'x-ml-retrain-token': retrainToken },
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      return res.status(response.status).json({
+        error: result.detail || result.error || 'Reviewed-pair retraining could not be completed.',
+      });
+    }
+    res.json({ success: true, ...result });
+  } catch (error) {
+    console.error('Duplicate-model retraining request failed:', error);
+    res.status(502).json({ error: 'The machine-learning service could not run reviewed-pair retraining.' });
+  }
+});
+
 router.post('/duplicates/:flagId/resolve', checkJwt, authorizeRoles('System Admin', 'Registration Officer'), async (req, res) => {
-  const allowedActions = new Set(['Merged', 'Kept Both', 'Rejected']);
+  const allowedActions = new Set(['Confirmed Duplicate', 'Kept Both', 'Rejected']);
   const { action } = req.body;
+  const resolutionNote = String(req.body.resolution_note || '').trim();
 
   if (!allowedActions.has(action)) {
-    return res.status(400).json({ error: 'Action must be Merged, Kept Both, or Rejected.' });
+    return res.status(400).json({ error: 'Action must be Confirmed Duplicate, Kept Both, or Rejected.' });
+  }
+  if (action === 'Rejected' && !resolutionNote) {
+    return res.status(400).json({ error: 'A reason is required when rejecting a registration.' });
+  }
+  if (resolutionNote.length > 500) {
+    return res.status(400).json({ error: 'The review note must be 500 characters or fewer.' });
   }
 
   try {
     const { flagId } = req.params;
-    const existingFlag = await prisma.duplicateFlag.findUnique({ where: { flagId } });
-    if (!existingFlag) return res.status(404).json({ error: `Duplicate flag '${flagId}' not found.` });
+    const reviewerId = req.auth?.payload?.sub || null;
+    const result = await prisma.$transaction(async (tx) => {
+      const existingFlag = await tx.duplicateFlag.findUnique({ where: { flagId } });
+      if (!existingFlag) {
+        const error = new Error(`Duplicate flag '${flagId}' not found.`);
+        error.statusCode = 404;
+        throw error;
+      }
+      if (existingFlag.status !== 'Pending') {
+        const error = new Error('This duplicate flag has already been resolved.');
+        error.statusCode = 409;
+        throw error;
+      }
 
-    const updatedFlag = await prisma.duplicateFlag.update({
-      where: { flagId },
-      data: { status: action }
+      let createdBeneficiary = null;
+      if (action === 'Kept Both') {
+        if (!existingFlag.newRecordData) {
+          const error = new Error('This older flag does not contain the pending registration details, so it cannot be admitted as a new beneficiary.');
+          error.statusCode = 409;
+          throw error;
+        }
+        createdBeneficiary = await createBeneficiaryWithInitialTriage(tx, existingFlag.newRecordData);
+      }
+
+      if (action === 'Confirmed Duplicate' || action === 'Kept Both') {
+        const features = existingFlag.matchFeatures || {};
+        const requiredFeatures = ['name_jaro_winkler', 'national_id_levenshtein', 'dob_similarity'];
+        if (requiredFeatures.some((key) => typeof features[key] !== 'number')) {
+          const error = new Error('This flag does not contain the model features required for learning feedback.');
+          error.statusCode = 409;
+          throw error;
+        }
+        await tx.activeLearningFeedback.upsert({
+          where: { duplicateFlagId: flagId },
+          create: {
+            duplicateFlagId: flagId,
+            record_1: existingFlag.existingRecordId,
+            record_2: createdBeneficiary?.id || existingFlag.newRegNo,
+            name_jaro_winkler: features.name_jaro_winkler,
+            national_id_levenshtein: features.national_id_levenshtein,
+            dob_similarity: features.dob_similarity,
+            human_label: action === 'Confirmed Duplicate' ? 1 : 0,
+            review_action: action,
+            reviewedBy: reviewerId,
+          },
+          update: {},
+        });
+      }
+
+      const updatedFlag = await tx.duplicateFlag.update({
+        where: { flagId },
+        data: {
+          status: action,
+          resolutionNote: resolutionNote || null,
+          reviewedBy: reviewerId,
+          resolvedAt: new Date(),
+          newRecordData: null,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          user_id: reviewerId || 'unknown',
+          action: `DUPLICATE_REVIEW_${action.toUpperCase().replace(/\s+/g, '_')}`,
+          record_reference: flagId,
+        },
+      });
+      return { updatedFlag, createdBeneficiary };
     });
 
-    res.json({ success: true, data: updatedFlag });
+    res.json({
+      success: true,
+      data: result.updatedFlag,
+      createdBeneficiary: result.createdBeneficiary,
+      feedbackRecorded: action === 'Confirmed Duplicate' || action === 'Kept Both',
+      modelRetraining: 'Feedback recorded for the next supervised retraining run.',
+    });
   } catch (error) {
     console.error('Error resolving duplicate flag:', error);
-    res.status(500).json({ error: 'Failed to resolve duplicate flag.' });
+    res.status(error.statusCode || (error.code === 'P2002' ? 409 : 500)).json({
+      error: error.code === 'P2002'
+        ? 'The kept-both registration conflicts with an existing email or registration number.'
+        : error.message || 'Failed to resolve duplicate flag.',
+    });
   }
 });
 
@@ -150,107 +240,74 @@ router.post('/batch-scan',
           if (!exists) instId = fallbackInstId;
         }
 
-        // ----- Find best match -----
+        // Use the same candidate threshold, field normalization, and model features as registration.
         const allStudents = await prisma.beneficiary.findMany();
-        let bestScore = 0;
-        let matchedStudent = null;
-
+        let wasFlagged = false;
         for (const stu of allStudents) {
-          const score = calcSimilarity(rec, stu);
-          if (score > bestScore) {
-            bestScore = score;
-            matchedStudent = stu;
-          }
-        }
+          const features = compareBeneficiaries(rec, stu);
+          if (!isCandidate(features)) continue;
 
-        // ----- Decision: duplicate or new? -----
-        if (bestScore < 0.65 || !matchedStudent) {
-          // No confident match → treat as a new beneficiary
-          const exists = await prisma.beneficiary.findUnique({ where: { registration_number } });
-          if (!exists) {
-            await prisma.beneficiary.create({
-              data: {
-                registration_number,
-                full_name,
-                national_identification_number,
-                date_of_birth: date_of_birth ? new Date(date_of_birth) : null,
-                institution_id: instId
-              }
+          let decision;
+          try {
+            const mlRes = await fetch(ML_DUPLICATE_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(features),
             });
-            added++;
+            decision = mlRes.ok ? { ...(await mlRes.json()), decision_source: 'model' } : fallbackDecision(features);
+          } catch (_) {
+            decision = fallbackDecision(features);
           }
-          continue; // move to next CSV row
-        }
 
-        // ----- Duplicate handling (with optional ML fallback) -----
-        let isDuplicate = false, dupProb = 0.85;
+          if (!decision.is_duplicate) continue;
 
-        try {
-          const mlRes = await fetch(ML_DUPLICATE_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              name_jaro_winkler: Math.min(1, Math.max(0, jaroWinkler(full_name.toLowerCase(), matchedStudent.full_name.toLowerCase()))),
-              national_id_levenshtein: Math.min(1, Math.max(0, levenshteinSimilarity(national_identification_number, matchedStudent.national_identification_number)))
-            })
-          });
-
-          if (mlRes.ok) {
-            const mlData = await mlRes.json();
-            isDuplicate = Boolean(mlData.is_duplicate);
-            dupProb = typeof mlData.duplicate_probability === 'number' ? mlData.duplicate_probability : 0.85;
-          } else {
-            // Simple heuristic fallback – use our own similarity score
-            if (bestScore >= 0.85) {
-              isDuplicate = true;
-              dupProb = bestScore;
-            }
-          }
-        } catch (_) {
-          // If ML service is unreachable, fall back to heuristic
-          if (bestScore >= 0.85) {
-            isDuplicate = true;
-            dupProb = bestScore;
-          }
-        }
-
-        if (isDuplicate) {
           const flagId = `FLG-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+          const pendingRecord = {
+            registration_number,
+            full_name: String(full_name).trim(),
+            email: rec.email || null,
+            phone: rec.phone || null,
+            national_identification_number: rec.national_identification_number,
+            date_of_birth: date_of_birth || null,
+            institution_id: instId,
+            location_id: rec.location_id || null,
+          };
           await prisma.duplicateFlag.create({
             data: {
               flagId,
-              existingRecordId: String(matchedStudent.id),
-              existingRecordName: matchedStudent.full_name,
-              existingDob: matchedStudent.date_of_birth
-                ? new Date(matchedStudent.date_of_birth).toISOString().split('T')[0]
-                : 'N/A',
-              existingRegNo: matchedStudent.registration_number,
+              existingRecordId: String(stu.id),
+              existingRecordName: stu.full_name,
+              existingDob: stu.date_of_birth ? new Date(stu.date_of_birth).toISOString().split('T')[0] : 'N/A',
+              existingRegNo: stu.registration_number,
               newRecordId: `BATCH-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
               newRecordName: full_name,
               newDob: date_of_birth ? new Date(date_of_birth).toISOString().split('T')[0] : 'N/A',
               newRegNo: registration_number,
-              score: parseFloat((dupProb * 100).toFixed(1)),
+              newRecordData: pendingRecord,
+              matchFeatures: features,
+              modelVersion: decision.model_version || null,
+              decisionSource: decision.decision_source,
+              score: parseFloat(((decision.duplicate_probability ?? 0.85) * 100).toFixed(1)),
               status: 'Pending',
-              mismatchField: bestScore === jaroWinkler(full_name.toLowerCase(), matchedStudent.full_name.toLowerCase())
-                ? 'Name variation' : 'National ID mismatch'
-            }
+              mismatchField: features.name_jaro_winkler < features.national_id_levenshtein
+                ? 'Name variation' : 'National ID mismatch',
+            },
           });
           flagged++;
-        } else {
-          // No duplicate after ML/hueristic → treat as new
-          const exists = await prisma.beneficiary.findUnique({ where: { registration_number } });
-          if (!exists) {
-            await prisma.beneficiary.create({
-              data: {
-                registration_number,
-                full_name,
-                national_identification_number,
-                date_of_birth: date_of_birth ? new Date(date_of_birth) : null,
-                institution_id: instId
-              }
-            });
-            added++;
-          }
+          wasFlagged = true;
+          break;
+        }
+
+        if (wasFlagged) continue;
+        const exists = await prisma.beneficiary.findUnique({ where: { registration_number } });
+        if (!exists) {
+          await prisma.$transaction((tx) => createBeneficiaryWithInitialTriage(tx, {
+            ...rec,
+            registration_number,
+            full_name,
+            institution_id: instId,
+          }));
+          added++;
         }
       }
 
