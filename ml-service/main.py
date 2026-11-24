@@ -2,6 +2,7 @@ from pathlib import Path
 from io import BytesIO
 import json
 import os
+import re
 import secrets
 import subprocess
 import joblib
@@ -261,7 +262,9 @@ async def trigger_duplicate_retrain(x_ml_retrain_token: str = Header(default="")
             "output": result.stdout
         }
     except subprocess.CalledProcessError as e:
-        detail = e.stderr.strip() or e.stdout.strip() or "Retraining did not produce an accepted model."
+        output = e.stderr.strip() or e.stdout.strip()
+        runtime_error = re.findall(r"RuntimeError:\s*([^\r\n]+)", output)
+        detail = runtime_error[-1] if runtime_error else "Retraining failed. Check the ML service logs."
         raise HTTPException(status_code=422, detail=detail)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Could not load the validated duplicate model: {e}")
