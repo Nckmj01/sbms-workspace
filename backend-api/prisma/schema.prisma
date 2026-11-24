@@ -144,13 +144,28 @@ model AuditLog {
 
 model ActiveLearningFeedback {
   id                      String   @id @default(uuid())
+  duplicateFlagId         String?  @unique
   record_1                String
   record_2                String
   name_jaro_winkler       Float
   national_id_levenshtein Float
+  dob_similarity          Float    @default(0.5)
   human_label             Int
+  review_action           String  @default("Legacy feedback")
+  reviewedBy              String?
 
   createdAt               DateTime @default(now())
+}
+
+model DuplicateModelArtifact {
+  id         String   @id @default(uuid())
+  version    String   @unique
+  modelBytes Bytes    @db.ByteA
+  metrics    Json     @db.JsonB
+  isActive   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([isActive, createdAt])
 }
 
 model DuplicateFlag {
@@ -164,9 +179,82 @@ model DuplicateFlag {
   newRecordName      String
   newDob             String
   newRegNo           String
+  newRecordData      Json?    @db.JsonB
+  matchFeatures      Json?    @db.JsonB
+  modelVersion       String?
+  decisionSource     String?
+  resolutionNote     String?
+  reviewedBy         String?
+  resolvedAt         DateTime?
   score              Float
   status             String   @default("Pending")
   mismatchField      String?
 
   createdAt          DateTime @default(now())
+}
+
+model BatchScanRun {
+  id                 String                @id @default(uuid())
+  sourceFileName     String
+  completeAudit      Boolean               @default(false)
+  status             String                @default("Processing")
+  recordCount        Int
+  comparisonCount    Int                   @default(0)
+  addedCount         Int                   @default(0)
+  flaggedCount       Int                   @default(0)
+  createdAt          DateTime              @default(now())
+  completedAt        DateTime?
+  inputRecords       BatchScanInputRecord[]
+  pairAudits         BatchScanPairAudit[]
+
+  @@index([createdAt])
+}
+
+model BatchScanInputRecord {
+  id                    String              @id @default(uuid())
+  batchRunId            String
+  rowNumber             Int
+  registrationNumber   String
+  recordData            Json                @db.JsonB
+  beneficiaryId         String?
+  flagId                String?
+  status                String              @default("Processing")
+  createdAt             DateTime            @default(now())
+  batchRun              BatchScanRun        @relation(fields: [batchRunId], references: [id], onDelete: Cascade)
+  pairAudits            BatchScanPairAudit[]
+
+  @@unique([batchRunId, rowNumber])
+  @@index([registrationNumber])
+}
+
+model BatchScanPairAudit {
+  id                             String               @id @default(uuid())
+  batchRunId                     String
+  incomingBatchRecordId          String
+  existingRecordId               String
+  existingRegistrationNumber     String
+  existingFullName               String
+  existingNationalId             String?
+  existingDateOfBirth            String?
+  nameJaroWinkler                Float
+  nationalIdLevenshtein           Float
+  dobSimilarity                  Float
+  candidate                      Boolean
+  prediction                     Boolean
+  score                          Float
+  decisionSource                 String
+  modelVersion                   String?
+  flagId                         String?              @unique
+  humanLabel                     Int?
+  reviewAction                   String?
+  reviewNote                     String?
+  reviewedBy                     String?
+  reviewedAt                     DateTime?
+  createdAt                      DateTime             @default(now())
+  batchRun                       BatchScanRun         @relation(fields: [batchRunId], references: [id], onDelete: Cascade)
+  incomingBatchRecord            BatchScanInputRecord @relation(fields: [incomingBatchRecordId], references: [id], onDelete: Cascade)
+
+  @@index([batchRunId, candidate])
+  @@index([incomingBatchRecordId])
+  @@index([existingRecordId])
 }

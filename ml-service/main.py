@@ -1,13 +1,20 @@
 from pathlib import Path
+from io import BytesIO
 import json
+import os
+import secrets
 import subprocess
 import joblib
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+import psycopg2
+from dotenv import load_dotenv
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from triage_engine import TriageEngine
 from shap_explainer import ShapExplainer
+
+load_dotenv()
 
 app = FastAPI(
     title="SBMS ML Service",
@@ -21,6 +28,7 @@ DUPLICATE_MODEL_PATH = BASE_DIR / "sbms_random_forest_model.pkl"
 TRIAGE_MODEL_PATH = BASE_DIR / "triage_xgboost_pipeline.pkl"
 METRICS_DIR = BASE_DIR / "model_metrics"
 DUPLICATE_METRICS_PATH = METRICS_DIR / "duplicate_model_metrics.json"
+DUPLICATE_FEEDBACK_METRICS_PATH = METRICS_DIR / "duplicate_feedback_metrics.json"
 TRIAGE_METRICS_PATH = METRICS_DIR / "triage_model_metrics.json"
 
 duplicate_model = None
@@ -39,12 +47,37 @@ def load_required_model(path: Path, model_name: str):
         raise RuntimeError(f"Could not load {model_name} artifact at {path}: {exc}") from exc
 
 
+def load_duplicate_model():
+    """Prefer the active database artifact so retraining survives service restarts."""
+    database_url = os.getenv("DATABASE_URL")
+    if database_url:
+        try:
+            with psycopg2.connect(database_url) as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute('''
+                        SELECT "modelBytes", "version" FROM "DuplicateModelArtifact"
+                        WHERE "isActive" = TRUE
+                        ORDER BY "createdAt" DESC LIMIT 1
+                    ''')
+                    row = cursor.fetchone()
+            if row:
+                model = joblib.load(BytesIO(bytes(row[0])))
+                model._sbms_model_version = row[1]
+                return model
+        except Exception:
+            # Until the migration is deployed, startup can still use the bundled artifact.
+            print("Active duplicate artifact lookup unavailable; loading bundled model.")
+    model = load_required_model(DUPLICATE_MODEL_PATH, "duplicate detection model")
+    model._sbms_model_version = "Bundled_RandomForest"
+    return model
+
+
 @app.on_event("startup")
 async def load_models():
     """Load model pipelines into memory at service startup."""
     global duplicate_model, triage_engine, shap_explainer
 
-    duplicate_model = load_required_model(DUPLICATE_MODEL_PATH, "duplicate detection model")
+    duplicate_model = load_duplicate_model()
     triage_engine = TriageEngine(TRIAGE_MODEL_PATH)
     shap_explainer = ShapExplainer(triage_engine.model, TriageEngine.FEATURE_COLS)
     print("Duplicate detection and triage model artifacts loaded successfully.")
@@ -84,7 +117,7 @@ async def health_check():
 
 @app.get("/metrics")
 async def evaluation_metrics():
-    """Return final held-out evaluation metrics saved by the training notebooks."""
+    """Return benchmark results and any held-out officer-reviewed registration evaluation."""
     try:
         with DUPLICATE_METRICS_PATH.open(encoding="utf-8") as metrics_file:
             duplicate_raw = json.load(metrics_file)
@@ -97,9 +130,29 @@ async def evaluation_metrics():
     duplicate_cm = duplicate.get("Confusion_Matrix", [])
     duplicate_samples = sum(sum(row) for row in duplicate_cm)
     triage = triage_raw.get("metrics", {})
+    try:
+        with DUPLICATE_FEEDBACK_METRICS_PATH.open(encoding="utf-8") as metrics_file:
+            duplicate_feedback = json.load(metrics_file)
+    except (OSError, json.JSONDecodeError):
+        duplicate_feedback = None
+    if duplicate_feedback is None and os.getenv("DATABASE_URL"):
+        try:
+            with psycopg2.connect(os.getenv("DATABASE_URL")) as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute('''
+                        SELECT "metrics" FROM "DuplicateModelArtifact"
+                        ORDER BY "createdAt" DESC LIMIT 1
+                    ''')
+                    row = cursor.fetchone()
+            if row:
+                duplicate_feedback = row[0]
+        except Exception:
+            duplicate_feedback = None
     return {
         "duplicate": {
             "model": "Random Forest",
+            "evaluationScope": "Febrl2 benchmark candidate pairs; not an evaluation of the registration candidate-generation flow",
+            "representsRegistrationFlow": False,
             "evaluationSplit": "stratified held-out test set",
             "testSamples": duplicate_raw.get("test_sample_count", duplicate_samples),
             "accuracy": duplicate.get("Accuracy"),
@@ -109,6 +162,7 @@ async def evaluation_metrics():
             "confusionMatrix": duplicate_cm,
             "featureImportances": duplicate.get("Feature_Importances", {}),
         },
+        "duplicateReviewedRegistration": duplicate_feedback,
         "triage": {
             "model": "XGBoost",
             "runId": triage_raw.get("run_id"),
@@ -153,7 +207,7 @@ async def predict_duplicate(req: DuplicateRequest):
     return {
         "is_duplicate": bool(prediction),
         "duplicate_probability": float(probability),
-        "model_version": f"RandomForest_{len(model_features)}feature_v1"
+        "model_version": getattr(duplicate_model, "_sbms_model_version", f"RandomForest_{len(model_features)}feature")
     }
 
 
@@ -185,7 +239,11 @@ async def explain_triage(req: TriageRequest):
 
 
 @app.post("/api/ml/retrain/duplicate")
-async def trigger_duplicate_retrain():
+async def trigger_duplicate_retrain(x_ml_retrain_token: str = Header(default="")):
+    global duplicate_model
+    expected_token = os.getenv("ML_RETRAIN_TOKEN", "")
+    if not expected_token or not secrets.compare_digest(x_ml_retrain_token, expected_token):
+        raise HTTPException(status_code=403, detail="Authorized backend retraining access is required.")
     try:
         result = subprocess.run(
             ["python", "retrain.py"],
@@ -193,10 +251,17 @@ async def trigger_duplicate_retrain():
             text=True,
             check=True
         )
+        # Replace the in-memory artifact only after the training script has
+        # completed validation and atomically written an accepted model.
+        duplicate_model = load_duplicate_model()
         return {
             "status": "success",
-            "message": "Retraining script executed successfully.",
+            "message": "Reviewed-pair retraining and validation completed.",
+            "metrics": json.loads(result.stdout.strip().splitlines()[-1]),
             "output": result.stdout
         }
     except subprocess.CalledProcessError as e:
-        raise HTTPException(status_code=500, detail=f"Retraining script failed: {e.stderr}")
+        detail = e.stderr.strip() or e.stdout.strip() or "Retraining did not produce an accepted model."
+        raise HTTPException(status_code=422, detail=detail)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not load the validated duplicate model: {e}")
