@@ -95,6 +95,13 @@ export function useApi() {
     })
   }
 
+  const downloadBatchScanAudit = async (runId, format = 'csv') => {
+    const client = await createClient()
+    return client.get(`/api/ml/batch-scan/${encodeURIComponent(runId)}/audit?format=${encodeURIComponent(format)}`, {
+      responseType: 'blob'
+    })
+  }
+
   // Reports & Analytics Methods
   const getAnalyticsSummary = async () => {
     const client = await createClient()
@@ -185,6 +192,7 @@ export function useApi() {
     resolveDuplicate,
     retrainDuplicateModel,
     uploadBatchScan,
+    downloadBatchScanAudit,
     getAnalyticsSummary,
     getModelMetrics,
     getAuditStream,

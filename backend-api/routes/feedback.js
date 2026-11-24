@@ -17,35 +17,171 @@ const checkJwt = auth({
 
 const { ML_DUPLICATE_URL, ML_SERVICE_URL } = require('../config/serviceUrls');
 const REQUIRED_HEADERS = [
-  'registration_number',
   'full_name',
+  'email',
+  'phone',
   'national_identification_number',
   'date_of_birth',
-  'institution_id'
+  'institution_id',
+  'location_id',
+  'income_index',
+  'bursary_dependence',
+  'displacement_history',
 ];
+const OPTIONAL_HEADERS = ['registration_number', 'is_informal_settlement', 'commute_distance_km'];
 
 /* ----------------------------------------------------------------- */
 /* Helper utilities -------------------------------------------------- */
-/* CSV parsing (kept identical to your original version) */
+/* CSV and JSON parsing for complete registration-form records. */
 function parseCSV(csvText) {
   const clean = csvText.replace(/^\uFEFF/, '');
-  const lines = clean.split(/\r?\n/).filter(l => l.trim().length);
-  if (lines.length < 2) return { error: "CSV file is empty or missing data rows." };
+  const records = [];
+  let record = [];
+  let field = '';
+  let quoted = false;
 
-  const headers = lines[0].split(',').map(h => h.trim().replace(/^\"|\"$/g, '').toLowerCase());
-  const missing = REQUIRED_HEADERS.filter(h => !headers.includes(h));
-  if (missing.length) return { error: `Invalid schema headers. Missing: ${missing.join(', ')}` };
-
-  const rows = [];
-  for (let i = 1; i < lines.length; i++) {
-    const values = lines[i].split(',').map(v => v.trim().replace(/^\"|\"$/g, ''));
-    if (values.length === headers.length) {
-      const obj = {};
-      headers.forEach((h, idx) => (obj[h] = values[idx]));
-      rows.push(obj);
+  for (let index = 0; index < clean.length; index++) {
+    const char = clean[index];
+    if (char === '"') {
+      if (quoted && clean[index + 1] === '"') {
+        field += '"';
+        index++;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (char === ',' && !quoted) {
+      record.push(field.trim());
+      field = '';
+    } else if ((char === '\n' || char === '\r') && !quoted) {
+      if (char === '\r' && clean[index + 1] === '\n') index++;
+      record.push(field.trim());
+      if (record.some(value => value !== '')) records.push(record);
+      record = [];
+      field = '';
+    } else {
+      field += char;
     }
   }
+  if (quoted) return { error: 'CSV contains an unclosed quoted field.' };
+  if (field !== '' || record.length) {
+    record.push(field.trim());
+    if (record.some(value => value !== '')) records.push(record);
+  }
+  if (records.length < 2) return { error: 'CSV file is empty or missing data rows.' };
+
+  const headers = records[0].map(h => h.trim().toLowerCase());
+  if (new Set(headers).size !== headers.length) return { error: 'CSV contains duplicate column headers.' };
+  const missing = REQUIRED_HEADERS.filter(h => !headers.includes(h));
+  if (missing.length) return { error: `Invalid CSV schema. Missing required columns: ${missing.join(', ')}.` };
+
+  const rows = [];
+  for (let i = 1; i < records.length; i++) {
+    const values = records[i];
+    if (values.length !== headers.length) {
+      return { error: `CSV row ${i + 1} has ${values.length} values; expected ${headers.length}.` };
+    }
+    const obj = {};
+    headers.forEach((h, idx) => (obj[h] = values[idx]));
+    obj._source_row = i + 1;
+    rows.push(obj);
+  }
   return { rows };
+}
+
+function parseDataset(file) {
+  const filename = String(file.originalname || '').toLowerCase();
+  const content = file.buffer.toString('utf-8');
+  if (filename.endsWith('.json')) {
+    try {
+      const parsed = JSON.parse(content);
+      const rows = Array.isArray(parsed) ? parsed : parsed?.records;
+      if (!Array.isArray(rows) || rows.length === 0) {
+        return { error: 'JSON must be a non-empty array of registration records or an object with a non-empty records array.' };
+      }
+      return { rows: rows.map((row, index) => ({ ...row, _source_row: index + 1 })) };
+    } catch (error) {
+      return { error: `Invalid JSON file: ${error.message}` };
+    }
+  }
+  if (!filename.endsWith('.csv')) return { error: 'Upload a CSV or JSON file.' };
+  return parseCSV(content);
+}
+
+function validateBatchRow(row, rowNumber) {
+  const errors = [];
+  const requiredText = ['full_name', 'email', 'phone', 'national_identification_number', 'date_of_birth'];
+  for (const key of requiredText) {
+    if (row[key] === undefined || row[key] === null || String(row[key]).trim() === '') {
+      errors.push(`${key} is required`);
+    }
+  }
+
+  const email = String(row.email || '').trim().toLowerCase();
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) errors.push('email must be valid');
+  const nationalId = String(row.national_identification_number || '').replace(/\D/g, '');
+  if (row.national_identification_number && !nationalId) errors.push('national_identification_number must contain digits');
+
+  const dob = String(row.date_of_birth || '').trim();
+  if (dob && (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || Number.isNaN(Date.parse(`${dob}T00:00:00Z`)) || new Date(`${dob}T00:00:00Z`).toISOString().slice(0, 10) !== dob)) {
+    errors.push('date_of_birth must be a valid YYYY-MM-DD date');
+  }
+  if (dob && /^\d{4}-\d{2}-\d{2}$/.test(dob) && dob > new Date().toISOString().slice(0, 10)) {
+    errors.push('date_of_birth cannot be in the future');
+  }
+
+  const integerFields = [
+    ['institution_id', 1, Number.MAX_SAFE_INTEGER],
+    ['location_id', 1, Number.MAX_SAFE_INTEGER],
+    ['income_index', 1, 5],
+    ['bursary_dependence', 0, 3],
+    ['displacement_history', 0, 3],
+  ];
+  const parsed = {};
+  for (const [key, minimum, maximum] of integerFields) {
+    const value = row[key];
+    const number = value === undefined || value === null || String(value).trim() === '' ? NaN : Number(value);
+    if (!Number.isInteger(number) || number < minimum || number > maximum) {
+      errors.push(`${key} is required and must be an integer from ${minimum} to ${maximum}`);
+    } else {
+      parsed[key] = number;
+    }
+  }
+
+  let isInformalSettlement;
+  if (row.is_informal_settlement !== undefined && row.is_informal_settlement !== null && String(row.is_informal_settlement).trim() !== '') {
+    const value = typeof row.is_informal_settlement === 'boolean'
+      ? String(row.is_informal_settlement)
+      : String(row.is_informal_settlement).trim().toLowerCase();
+    if (['true', '1', 'yes'].includes(value)) isInformalSettlement = true;
+    else if (['false', '0', 'no'].includes(value)) isInformalSettlement = false;
+    else errors.push('is_informal_settlement must be true/false, yes/no, or 1/0');
+  }
+  let commuteDistance;
+  if (row.commute_distance_km !== undefined && row.commute_distance_km !== null && String(row.commute_distance_km).trim() !== '') {
+    commuteDistance = Number(row.commute_distance_km);
+    if (!Number.isFinite(commuteDistance) || commuteDistance < 0) {
+      errors.push('commute_distance_km must be a non-negative number');
+    }
+  }
+
+  const normalized = {
+    registration_number: String(row.registration_number || '').trim(),
+    full_name: String(row.full_name || '').trim(),
+    email,
+    phone: String(row.phone || '').trim(),
+    national_identification_number: nationalId,
+    date_of_birth: dob,
+    ...parsed,
+  };
+  if (isInformalSettlement !== undefined) normalized.is_informal_settlement = isInformalSettlement;
+  if (commuteDistance !== undefined && Number.isFinite(commuteDistance)) normalized.commute_distance_km = commuteDistance;
+  if (errors.length) return { error: `Row ${rowNumber}: ${errors.join('; ')}.` };
+  return { row: normalized };
+}
+
+function csvCell(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return `"${text.replace(/"/g, '""')}"`;
 }
 
 /* ----------------------------------------------------------------- */
@@ -190,6 +326,29 @@ router.post('/duplicates/:flagId/resolve', checkJwt, authorizeRoles('System Admi
           record_reference: flagId,
         },
       });
+      await tx.batchScanPairAudit.updateMany({
+        where: { flagId },
+        data: {
+          humanLabel: action === 'Confirmed Duplicate' ? 1 : action === 'Kept Both' ? 0 : null,
+          reviewAction: action,
+          reviewNote: resolutionNote || null,
+          reviewedBy: reviewerId,
+          reviewedAt: new Date(),
+        },
+      });
+      const batchPairAudit = await tx.batchScanPairAudit.findUnique({
+        where: { flagId },
+        select: { incomingBatchRecordId: true },
+      });
+      if (batchPairAudit) {
+        await tx.batchScanInputRecord.update({
+          where: { id: batchPairAudit.incomingBatchRecordId },
+          data: {
+            status: action,
+            ...(createdBeneficiary ? { beneficiaryId: createdBeneficiary.id } : {}),
+          },
+        });
+      }
       return { updatedFlag, createdBeneficiary };
     });
 
@@ -215,113 +374,320 @@ router.post('/batch-scan',
   authorizeRoles('System Admin', 'Registration Officer'),
   upload.single('dataset'),
   async (req, res) => {
+    let batchRunId = null;
     try {
-      if (!req.file) return res.status(400).json({ error: "No CSV file uploaded." });
+      if (!req.file) return res.status(400).json({ error: 'No registration dataset file was uploaded.' });
 
-      const { rows, error } = parseCSV(req.file.buffer.toString('utf-8'));
+      const { rows, error } = parseDataset(req.file);
       if (error) return res.status(400).json({ error });
 
-      // Institution fallback (used when the supplied ID is bad)
-      const fallbackInst = await prisma.institution.findFirst();
-      const fallbackInstId = fallbackInst ? fallbackInst.id : 1;
+      // Validate the complete batch before writing any records, so a partial
+      // import cannot silently omit required registration or triage values.
+      const validRows = [];
+      const rowErrors = [];
+      for (let index = 0; index < rows.length; index++) {
+        const sourceRow = rows[index]._source_row || index + 1;
+        const result = validateBatchRow(rows[index], sourceRow);
+        if (result.error) rowErrors.push(result.error);
+        else validRows.push({ ...result.row, _source_row: sourceRow });
+      }
 
-      let added = 0, flagged = 0, rejected = 0;
-
-      for (const rec of rows) {
-        const { registration_number, full_name, national_identification_number, date_of_birth, institution_id } = rec;
-        if (!registration_number || !full_name || !national_identification_number) continue;
-
-        // ----- Resolve institution id -----
-        let instId = parseInt(institution_id, 10);
-        if (isNaN(instId) || instId <= 0) {
-          instId = fallbackInstId;
-        } else {
-          const exists = await prisma.institution.findUnique({ where: { id: instId } });
-          if (!exists) instId = fallbackInstId;
+      const registrationNumbers = new Set();
+      for (const row of validRows) {
+        if (row.registration_number) {
+          if (registrationNumbers.has(row.registration_number)) {
+            rowErrors.push(`Row ${row._source_row}: registration_number is repeated in this file.`);
+          }
+          registrationNumbers.add(row.registration_number);
+          if (await prisma.beneficiary.findUnique({ where: { registration_number: row.registration_number } })) {
+            rowErrors.push(`Row ${row._source_row}: registration_number already exists.`);
+          }
         }
+        if (!(await prisma.institution.findUnique({ where: { id: row.institution_id } }))) {
+          rowErrors.push(`Row ${row._source_row}: institution_id ${row.institution_id} does not exist.`);
+        }
+        if (!(await prisma.location.findUnique({ where: { id: row.location_id } }))) {
+          rowErrors.push(`Row ${row._source_row}: location_id ${row.location_id} does not exist.`);
+        }
+      }
+      if (rowErrors.length) {
+        return res.status(400).json({
+          error: 'The batch was not imported. Correct the following row errors and upload it again.',
+          rowErrors,
+        });
+      }
+
+      // Use the same registration-number pattern as the individual registration flow.
+      const reservedRegistrationNumbers = new Set(validRows.map(row => row.registration_number).filter(Boolean));
+      const generateRegistrationNumber = async () => {
+        const year = new Date().getFullYear();
+        for (let attempt = 0; attempt < 100; attempt++) {
+          const candidate = `STR-${year}-${Math.floor(1000 + Math.random() * 9000)}`;
+          if (reservedRegistrationNumbers.has(candidate)) continue;
+          if (await prisma.beneficiary.findUnique({ where: { registration_number: candidate } })) continue;
+          reservedRegistrationNumbers.add(candidate);
+          return candidate;
+        }
+        throw new Error('Could not allocate a unique registration number for the batch.');
+      };
+
+      const completeAudit = ['true', '1', 'yes'].includes(String(req.body.audit_all_pairs || '').trim().toLowerCase());
+      const batchRun = await prisma.batchScanRun.create({
+        data: {
+          sourceFileName: req.file.originalname || 'registration-batch',
+          completeAudit,
+          recordCount: validRows.length,
+        },
+      });
+      batchRunId = batchRun.id;
+
+      let added = 0;
+      let flagged = 0;
+      let comparisonCount = 0;
+
+      for (let index = 0; index < validRows.length; index++) {
+        const rec = validRows[index];
+        const registration_number = rec.registration_number || await generateRegistrationNumber();
+        const { full_name, national_identification_number, date_of_birth, institution_id } = rec;
+        const inputSnapshot = { ...rec, registration_number };
+        delete inputSnapshot._source_row;
+        const batchInput = await prisma.batchScanInputRecord.create({
+          data: {
+            batchRunId,
+            rowNumber: rec._source_row || index + 1,
+            registrationNumber: registration_number,
+            recordData: inputSnapshot,
+          },
+        });
 
         // Use the same candidate threshold, field normalization, and model features as registration.
         const allStudents = await prisma.beneficiary.findMany();
         let wasFlagged = false;
         for (const stu of allStudents) {
           const features = compareBeneficiaries(rec, stu);
-          if (!isCandidate(features)) continue;
+          const candidate = isCandidate(features);
+          let decision = { is_duplicate: false, duplicate_probability: 0, decision_source: 'candidate_filter' };
 
-          let decision;
-          try {
-            const mlRes = await fetch(ML_DUPLICATE_URL, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(features),
-            });
-            decision = mlRes.ok ? { ...(await mlRes.json()), decision_source: 'model' } : fallbackDecision(features);
-          } catch (_) {
-            decision = fallbackDecision(features);
+          if (candidate) {
+            try {
+              const mlRes = await fetch(ML_DUPLICATE_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(features),
+              });
+              decision = mlRes.ok ? { ...(await mlRes.json()), decision_source: 'model' } : fallbackDecision(features);
+            } catch (_) {
+              decision = fallbackDecision(features);
+            }
           }
 
-          if (!decision.is_duplicate) continue;
-
-          const flagId = `FLG-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
-          const pendingRecord = {
-            registration_number,
-            full_name: String(full_name).trim(),
-            email: rec.email || null,
-            phone: rec.phone || null,
-            national_identification_number: rec.national_identification_number,
-            date_of_birth: date_of_birth || null,
-            institution_id: instId,
-            location_id: rec.location_id || null,
+          const auditBase = {
+            batchRunId,
+            incomingBatchRecordId: batchInput.id,
+            existingRecordId: String(stu.id),
+            existingRegistrationNumber: stu.registration_number,
+            existingFullName: stu.full_name,
+            existingNationalId: stu.national_identification_number || null,
+            existingDateOfBirth: stu.date_of_birth ? new Date(stu.date_of_birth).toISOString().split('T')[0] : null,
+            nameJaroWinkler: features.name_jaro_winkler,
+            nationalIdLevenshtein: features.national_id_levenshtein,
+            dobSimilarity: features.dob_similarity,
+            candidate,
+            prediction: Boolean(decision.is_duplicate),
+            score: Number(decision.duplicate_probability ?? 0),
+            decisionSource: decision.decision_source || (candidate ? 'model' : 'candidate_filter'),
+            modelVersion: decision.model_version || null,
           };
-          await prisma.duplicateFlag.create({
-            data: {
-              flagId,
-              existingRecordId: String(stu.id),
-              existingRecordName: stu.full_name,
-              existingDob: stu.date_of_birth ? new Date(stu.date_of_birth).toISOString().split('T')[0] : 'N/A',
-              existingRegNo: stu.registration_number,
-              newRecordId: `BATCH-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
-              newRecordName: full_name,
-              newDob: date_of_birth ? new Date(date_of_birth).toISOString().split('T')[0] : 'N/A',
-              newRegNo: registration_number,
-              newRecordData: pendingRecord,
-              matchFeatures: features,
-              modelVersion: decision.model_version || null,
-              decisionSource: decision.decision_source,
-              score: parseFloat(((decision.duplicate_probability ?? 0.85) * 100).toFixed(1)),
-              status: 'Pending',
-              mismatchField: features.name_jaro_winkler < features.national_id_levenshtein
-                ? 'Name variation' : 'National ID mismatch',
-            },
-          });
-          flagged++;
-          wasFlagged = true;
-          break;
+          comparisonCount++;
+
+          if (!decision.is_duplicate) {
+            await prisma.batchScanPairAudit.create({ data: auditBase });
+            continue;
+          }
+
+          if (!wasFlagged) {
+            const flagId = `FLG-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+            const pendingRecord = { ...rec, registration_number };
+            delete pendingRecord._source_row;
+            await prisma.$transaction(async (tx) => {
+              await tx.duplicateFlag.create({
+                data: {
+                flagId,
+                existingRecordId: String(stu.id),
+                existingRecordName: stu.full_name,
+                existingDob: stu.date_of_birth ? new Date(stu.date_of_birth).toISOString().split('T')[0] : 'N/A',
+                existingRegNo: stu.registration_number,
+                newRecordId: `BATCH-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+                newRecordName: full_name,
+                newDob: date_of_birth,
+                newRegNo: registration_number,
+                newRecordData: pendingRecord,
+                matchFeatures: features,
+                modelVersion: decision.model_version || null,
+                decisionSource: decision.decision_source,
+                score: parseFloat(((decision.duplicate_probability ?? 0.85) * 100).toFixed(1)),
+                status: 'Pending',
+                mismatchField: features.name_jaro_winkler < features.national_id_levenshtein
+                  ? 'Name variation' : 'National ID mismatch',
+                },
+              });
+              await tx.batchScanPairAudit.create({ data: { ...auditBase, flagId } });
+              await tx.batchScanInputRecord.update({
+                where: { id: batchInput.id },
+                data: { flagId, status: 'Flagged' },
+              });
+            });
+            flagged++;
+            wasFlagged = true;
+            if (!completeAudit) break;
+          } else {
+            // Complete-audit mode scores and records later candidate pairs for
+            // evaluation, while the live queue still receives only its first flag.
+            await prisma.batchScanPairAudit.create({ data: auditBase });
+          }
         }
 
         if (wasFlagged) continue;
-        const exists = await prisma.beneficiary.findUnique({ where: { registration_number } });
-        if (!exists) {
-          await prisma.$transaction((tx) => createBeneficiaryWithInitialTriage(tx, {
-            ...rec,
-            registration_number,
-            full_name,
-            institution_id: instId,
-          }));
-          added++;
-        }
+        const recordForCreation = { ...rec, registration_number, full_name, institution_id };
+        delete recordForCreation._source_row;
+        const beneficiary = await prisma.$transaction((tx) => createBeneficiaryWithInitialTriage(tx, recordForCreation));
+        await prisma.batchScanInputRecord.update({
+          where: { id: batchInput.id },
+          data: { beneficiaryId: beneficiary.id, status: 'Added' },
+        });
+        added++;
       }
 
-      // ----- Final response (your UI already shows a toast) -----
+      await prisma.batchScanRun.update({
+        where: { id: batchRunId },
+        data: {
+          status: 'Completed',
+          comparisonCount,
+          addedCount: added,
+          flaggedCount: flagged,
+          completedAt: new Date(),
+        },
+      });
+
       res.json({
         success: true,
+        auditRunId: batchRunId,
+        completeAudit,
         recordsProcessed: rows.length,
+        comparisonsLogged: comparisonCount,
         beneficiariesAdded: added,
         flagsGenerated: flagged,
-        duplicatesRejected: rejected
+        duplicatesRejected: 0,
+        registrationNumbersGenerated: validRows.filter(row => !row.registration_number).length,
       });
     } catch (e) {
-      console.error("Batch‑scan error:", e);
-      res.status(500).json({ error: e.message || "Batch scan failed." });
+      if (batchRunId) {
+        await prisma.batchScanRun.update({
+          where: { id: batchRunId },
+          data: { status: 'Failed', completedAt: new Date() },
+        }).catch((auditError) => console.error('Could not mark batch audit run as failed:', auditError));
+      }
+      console.error('Batch scan error:', e);
+      res.status(500).json({ error: e.message || 'Batch scan failed.' });
+    }
+  }
+);
+
+router.get('/batch-scan/:runId/audit',
+  checkJwt,
+  authorizeRoles('System Admin', 'Registration Officer'),
+  async (req, res) => {
+    try {
+      const run = await prisma.batchScanRun.findUnique({
+        where: { id: req.params.runId },
+        include: {
+          inputRecords: true,
+          pairAudits: {
+            include: { incomingBatchRecord: true },
+            orderBy: { createdAt: 'asc' },
+          },
+        },
+      });
+      if (!run) return res.status(404).json({ error: 'Batch audit run was not found.' });
+
+      const inputById = new Map(run.inputRecords.map(record => [record.id, record]));
+      const pairs = run.pairAudits.map((pair) => {
+        const incoming = inputById.get(pair.incomingBatchRecordId);
+        const data = incoming?.recordData || {};
+        return {
+          pair_audit_id: pair.id,
+          batch_run_id: run.id,
+          batch_status: run.status,
+          complete_audit: run.completeAudit,
+          row_number: incoming?.rowNumber ?? null,
+          incoming_record_id: incoming?.beneficiaryId || incoming?.id || null,
+          incoming_registration_number: data.registration_number || incoming?.registrationNumber || '',
+          incoming_full_name: data.full_name || '',
+          incoming_email: data.email || '',
+          incoming_phone: data.phone || '',
+          incoming_national_identification_number: data.national_identification_number || '',
+          incoming_date_of_birth: data.date_of_birth || '',
+          incoming_institution_id: data.institution_id ?? '',
+          incoming_location_id: data.location_id ?? '',
+          incoming_income_index: data.income_index ?? '',
+          incoming_bursary_dependence: data.bursary_dependence ?? '',
+          incoming_displacement_history: data.displacement_history ?? '',
+          incoming_is_informal_settlement: data.is_informal_settlement ?? '',
+          incoming_commute_distance_km: data.commute_distance_km ?? '',
+          existing_record_id: pair.existingRecordId,
+          existing_registration_number: pair.existingRegistrationNumber,
+          existing_full_name: pair.existingFullName,
+          existing_national_identification_number: pair.existingNationalId || '',
+          existing_date_of_birth: pair.existingDateOfBirth || '',
+          name_jaro_winkler: pair.nameJaroWinkler,
+          national_id_levenshtein: pair.nationalIdLevenshtein,
+          dob_similarity: pair.dobSimilarity,
+          candidate: pair.candidate,
+          prediction: pair.prediction ? 1 : 0,
+          score: pair.score,
+          decision_source: pair.decisionSource,
+          model_version: pair.modelVersion || '',
+          flag_id: pair.flagId || '',
+          review_action: pair.reviewAction || '',
+          human_label: pair.humanLabel ?? '',
+          review_note: pair.reviewNote || '',
+          reviewer_id: pair.reviewedBy || '',
+          reviewed_at: pair.reviewedAt?.toISOString() || '',
+          review_weight: 1,
+        };
+      });
+
+      const format = String(req.query.format || 'csv').toLowerCase();
+      if (format === 'json') {
+        return res.json({
+          batch_run_id: run.id,
+          status: run.status,
+          record_count: run.recordCount,
+          comparison_count: run.comparisonCount,
+          pairs,
+        });
+      }
+      if (format !== 'csv') return res.status(400).json({ error: 'Format must be csv or json.' });
+
+      const headers = Object.keys(pairs[0] || {
+        pair_audit_id: '', batch_run_id: '', batch_status: '', complete_audit: '', row_number: '', incoming_record_id: '', incoming_registration_number: '',
+        incoming_full_name: '', incoming_email: '', incoming_phone: '',
+        incoming_national_identification_number: '', incoming_date_of_birth: '',
+        incoming_institution_id: '', incoming_location_id: '', incoming_income_index: '', incoming_bursary_dependence: '',
+        incoming_displacement_history: '', incoming_is_informal_settlement: '', incoming_commute_distance_km: '',
+        existing_record_id: '', existing_registration_number: '', existing_full_name: '',
+        existing_national_identification_number: '', existing_date_of_birth: '',
+        name_jaro_winkler: '', national_id_levenshtein: '', dob_similarity: '', candidate: '',
+        prediction: '', score: '', decision_source: '', model_version: '', flag_id: '', review_action: '',
+        human_label: '', review_note: '', reviewer_id: '', reviewed_at: '', review_weight: '',
+      });
+      const csv = [headers.map(csvCell).join(','), ...pairs.map(pair => headers.map(header => csvCell(pair[header])).join(','))].join('\r\n');
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="batch_scan_audit_${run.id}.csv"`);
+      return res.send(`\uFEFF${csv}`);
+    } catch (error) {
+      console.error('Batch scan audit export failed:', error);
+      return res.status(500).json({ error: 'Could not export the batch scan audit.' });
     }
   }
 );

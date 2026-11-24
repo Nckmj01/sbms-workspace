@@ -192,3 +192,69 @@ model DuplicateFlag {
 
   createdAt          DateTime @default(now())
 }
+
+model BatchScanRun {
+  id                 String                @id @default(uuid())
+  sourceFileName     String
+  completeAudit      Boolean               @default(false)
+  status             String                @default("Processing")
+  recordCount        Int
+  comparisonCount    Int                   @default(0)
+  addedCount         Int                   @default(0)
+  flaggedCount       Int                   @default(0)
+  createdAt          DateTime              @default(now())
+  completedAt        DateTime?
+  inputRecords       BatchScanInputRecord[]
+  pairAudits         BatchScanPairAudit[]
+
+  @@index([createdAt])
+}
+
+model BatchScanInputRecord {
+  id                    String              @id @default(uuid())
+  batchRunId            String
+  rowNumber             Int
+  registrationNumber   String
+  recordData            Json                @db.JsonB
+  beneficiaryId         String?
+  flagId                String?
+  status                String              @default("Processing")
+  createdAt             DateTime            @default(now())
+  batchRun              BatchScanRun        @relation(fields: [batchRunId], references: [id], onDelete: Cascade)
+  pairAudits            BatchScanPairAudit[]
+
+  @@unique([batchRunId, rowNumber])
+  @@index([registrationNumber])
+}
+
+model BatchScanPairAudit {
+  id                             String               @id @default(uuid())
+  batchRunId                     String
+  incomingBatchRecordId          String
+  existingRecordId               String
+  existingRegistrationNumber     String
+  existingFullName               String
+  existingNationalId             String?
+  existingDateOfBirth            String?
+  nameJaroWinkler                Float
+  nationalIdLevenshtein           Float
+  dobSimilarity                  Float
+  candidate                      Boolean
+  prediction                     Boolean
+  score                          Float
+  decisionSource                 String
+  modelVersion                   String?
+  flagId                         String?              @unique
+  humanLabel                     Int?
+  reviewAction                   String?
+  reviewNote                     String?
+  reviewedBy                     String?
+  reviewedAt                     DateTime?
+  createdAt                      DateTime             @default(now())
+  batchRun                       BatchScanRun         @relation(fields: [batchRunId], references: [id], onDelete: Cascade)
+  incomingBatchRecord            BatchScanInputRecord @relation(fields: [incomingBatchRecordId], references: [id], onDelete: Cascade)
+
+  @@index([batchRunId, candidate])
+  @@index([incomingBatchRecordId])
+  @@index([existingRecordId])
+}
