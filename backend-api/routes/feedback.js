@@ -251,9 +251,6 @@ router.post('/duplicates/:flagId/resolve', checkJwt, authorizeRoles('System Admi
   if (!allowedActions.has(action)) {
     return res.status(400).json({ error: 'Action must be Confirmed Duplicate, Kept Both, or Rejected.' });
   }
-  if (action === 'Rejected' && !resolutionNote) {
-    return res.status(400).json({ error: 'A reason is required when rejecting a registration.' });
-  }
   if (resolutionNote.length > 500) {
     return res.status(400).json({ error: 'The review note must be 500 characters or fewer.' });
   }

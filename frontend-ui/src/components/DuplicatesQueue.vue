@@ -81,25 +81,15 @@
     <div v-if="isUploadModalOpen" class="modal-overlay" @click.self="closeUploadModal">
       <div class="modal-content modal-content-compact">
         <div class="modal-header">
-          <h2>Manual Batch Similarity Scan</h2>
-            <p class="modal-subtext">Import complete student registration records. Potential matches are paused for review; accepted records receive an initial triage assessment.</p>
+          <h2>Run Manual Batch Scan</h2>
+          <p class="modal-subtext">Choose a CSV or JSON file of registration records. Valid records are added; possible duplicates are sent for review.</p>
         </div>
 
-        <!-- Format Guidelines Box -->
         <div class="guidelines-box">
-          <h4>Format Constraints:</h4>
-          <ul>
-            <li><strong>Formats:</strong> CSV (.csv) or JSON (.json)</li>
-            <li><strong>Max Size:</strong> 10 MB per file</li>
-            <li><strong>Required per record:</strong> <code>full_name</code>, <code>email</code>, <code>phone</code>, <code>national_identification_number</code>, <code>date_of_birth</code>, <code>institution_id</code>, <code>location_id</code>, <code>income_index</code> (1-5), <code>bursary_dependence</code> (0-3), and <code>displacement_history</code> (0-3).</li>
-            <li><strong>Optional:</strong> <code>registration_number</code> (generated if blank), <code>is_informal_settlement</code>, and <code>commute_distance_km</code>. Informal-settlement status is inferred from the selected location when omitted; commute distance defaults to 4 km when omitted.</li>
-            <li><strong>Reference values:</strong> <code>institution_id</code> and <code>location_id</code> must match records already in SBMS. Dates must use <code>YYYY-MM-DD</code>. The whole file is rejected if any row is incomplete or invalid.</li>
-            <li><strong>JSON format:</strong> use an object containing a <code>records</code> array, or a JSON array of records.</li>
-            <li><strong>Audit export:</strong> for a complete evaluation, enable the audit option below, review the generated flag, then use <em>Download latest batch audit CSV</em>. Flag decisions are included; fill blank <code>human_label</code> cells for independently reviewed pairs (1 = same person, 0 = different people). The export contains beneficiary identifiers and should be handled as confidential data.</li>
-          </ul>
+          <p>Each row needs registration and triage details, with institution and location IDs already in SBMS. Maximum file size: 10 MB.</p>
           <label class="audit-mode-option">
             <input v-model="completeAudit" type="checkbox" />
-            <span><strong>Complete evaluation audit:</strong> score and record all candidate pairs, even after the first match is flagged. The queue still creates one flag per uploaded record, but the scan can take longer.</span>
+            <span><strong>Complete evaluation audit</strong><br />Keep checking for other possible matches after the first flag. This takes longer and is useful when preparing evaluation data.</span>
           </label>
         </div>
 
@@ -166,8 +156,6 @@
 
         <h4 class="resolution-title">Resolution Actions:</h4>
         <p class="resolution-note">Confirming a duplicate keeps the existing record and does not create the pending record. Keeping both creates the pending registration as a separate beneficiary. Rejecting the submission does not label the pair for model training.</p>
-        <label class="review-note-label" for="duplicate-review-note">Review note (required when rejecting)</label>
-        <textarea id="duplicate-review-note" v-model="resolutionNote" maxlength="500" rows="2" placeholder="Record the reason for rejecting this submission, or add context for the review."></textarea>
         <div class="resolution-actions">
           <button @click="executeResolution('Confirmed Duplicate')" :disabled="isResolving" class="btn action-primary">Confirm Duplicate</button>
           <button @click="executeResolution('Kept Both')" :disabled="isResolving" class="btn action-secondary">Keep Both (Not a Duplicate)</button>
@@ -195,7 +183,6 @@ const isSystemAdmin = computed(() => Boolean(auth0.user.value?.['https://sbms.or
 const filterScore = ref(loadUserPreferences().defaultDuplicateThreshold)
 const queue = ref([])
 const selectedItem = ref(null)
-const resolutionNote = ref('')
 
 const isUploadModalOpen = ref(false)
 const selectedFile = ref(null)
@@ -238,7 +225,6 @@ const fetchQueue = async () => {
 
 const openReviewModal = (item) => {
   selectedItem.value = item
-  resolutionNote.value = ''
 }
 
 const closeUploadModal = () => {
@@ -285,17 +271,8 @@ const handleBatchUpload = async () => {
 
     const added = res.data.beneficiariesAdded || 0
     const flagged = res.data.flagsGenerated || 0
-    const rejected = res.data.duplicatesRejected || 0
-
-    let summaryMsg = `Scan complete: ${added} unique record${added === 1 ? '' : 's'} added`
-    if (flagged > 0) summaryMsg += `, ${flagged} potential duplicate${flagged === 1 ? '' : 's'} flagged`
-    if (res.data.comparisonsLogged) summaryMsg += `, ${res.data.comparisonsLogged} comparisons logged for audit`
-    if (res.data.completeAudit) summaryMsg += ', complete evaluation audit enabled'
-    if (rejected > 0) summaryMsg += `, ${rejected} exact duplicate${rejected === 1 ? '' : 's'} rejected`
-    summaryMsg += '.'
-
-    addToast(summaryMsg, 'success')
     closeUploadModal()
+    addToast(`Batch scan complete: ${added} added; ${flagged} pending review.`, 'success')
     fetchQueue()
   } catch (error) {
     const responseData = error.response?.data
@@ -310,14 +287,10 @@ const handleBatchUpload = async () => {
 
 const executeResolution = async (actionType) => {
   if (!selectedItem.value) return
-  if (actionType === 'Rejected' && !resolutionNote.value.trim()) {
-    addToast('Enter a reason before rejecting the submission.', 'error')
-    return
-  }
 
   isResolving.value = true
   try {
-    const resolved = await resolveDuplicate(selectedItem.value.flagId, actionType, resolutionNote.value.trim())
+    const resolved = await resolveDuplicate(selectedItem.value.flagId, actionType)
     const feedbackRecorded = Boolean(resolved.data.feedbackRecorded)
     const created = resolved.data.createdBeneficiary
     const message = actionType === 'Kept Both'
@@ -328,7 +301,6 @@ const executeResolution = async (actionType) => {
     addToast(feedbackRecorded ? message : `Flag resolved as '${actionType}'.`, 'success')
     queue.value = queue.value.filter(i => i.flagId !== selectedItem.value.flagId)
     selectedItem.value = null
-    resolutionNote.value = ''
   } catch (error) {
     addToast(error.response?.data?.error || 'Could not resolve this duplicate flag.', 'error')
   } finally {
