@@ -1,8 +1,7 @@
 const authorizeRoles = (...allowedRoles) => {
   return (req, res, next) => {
-    // Read roles from Auth0 custom claim or fallback development header
-    const userRoles = req.auth?.payload?.['https://sbms.org/roles'] || 
-                      (req.headers['x-user-role'] ? [req.headers['x-user-role']] : ['System Admin']);
+    const claim = req.auth?.payload?.['https://sbms.org/roles'];
+    const userRoles = Array.isArray(claim) ? claim : (claim ? [claim] : []);
 
     const isAuthorized = allowedRoles.some(role => userRoles.includes(role));
 
@@ -20,8 +19,8 @@ const authorizeRoles = (...allowedRoles) => {
 
 // Privacy sanitizer: Masks National ID for non-emergency officers
 const maskSensitiveData = (req, res, next) => {
-  const userRoles = req.auth?.payload?.['https://sbms.org/roles'] || 
-                    (req.headers['x-user-role'] ? [req.headers['x-user-role']] : []);
+  const claim = req.auth?.payload?.['https://sbms.org/roles'];
+  const userRoles = Array.isArray(claim) ? claim : (claim ? [claim] : []);
 
   const canViewSensitive = userRoles.includes('System Admin') || userRoles.includes('Emergency Response Officer');
 
