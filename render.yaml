@@ -20,6 +20,12 @@ services:
         value: https://dev-pontlaifk12m6bqz.us.auth0.com
       - key: AUTH0_AUDIENCE
         value: http://localhost:3000
+      - key: AUTH0_MGMT_CLIENT_ID
+        sync: false
+      - key: AUTH0_MGMT_CLIENT_SECRET
+        sync: false
+      - key: AUTH0_MGMT_AUDIENCE
+        value: https://dev-pontlaifk12m6bqz.us.auth0.com/api/v2/
 
   - type: web
     name: sbms-ml-service

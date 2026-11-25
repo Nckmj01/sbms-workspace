@@ -79,24 +79,6 @@ async function managementRequest(path, options = {}) {
   return body;
 }
 
-async function listAllRoleMembers(roleId) {
-  const pageSize = 100;
-  const members = [];
-  let page = 0;
-  let total = null;
-
-  do {
-    const query = new URLSearchParams({ page: String(page), per_page: String(pageSize), include_totals: 'true' });
-    const result = await managementRequest(`roles/${encodeURIComponent(roleId)}/users?${query}`);
-    const pageMembers = Array.isArray(result) ? result : (result?.users || []);
-    members.push(...pageMembers);
-    total = Number.isFinite(result?.total) ? result.total : null;
-    page += 1;
-  } while (total !== null && members.length < total && page < 100);
-
-  return members;
-}
-
 async function getApplicationRoles() {
   const result = await managementRequest('roles?include_totals=true&per_page=100&page=0');
   const roles = Array.isArray(result) ? result : (result?.roles || []);
@@ -121,21 +103,20 @@ async function listUsers({ page = 0, perPage = 50 } = {}) {
   ]);
   const users = Array.isArray(userResult) ? userResult : (userResult?.users || []);
 
-  const roleMemberships = await Promise.all(roles.map(async role => ({
-    role,
-    users: await listAllRoleMembers(role.id)
-  })));
-
-  const rolesByUser = new Map();
-  for (const membership of roleMemberships) {
-    for (const member of membership.users) {
-      if (!rolesByUser.has(member.user_id)) rolesByUser.set(member.user_id, []);
-      rolesByUser.get(member.user_id).push(membership.role.name);
-    }
+  const appRolesById = new Map(roles.map(role => [role.id, role.name]));
+  const usersWithRoles = [];
+  for (let index = 0; index < users.length; index += 5) {
+    const chunk = users.slice(index, index + 5);
+    usersWithRoles.push(...await Promise.all(chunk.map(async user => {
+      const assigned = await managementRequest(`users/${encodeURIComponent(user.user_id)}/roles?per_page=100&page=0`);
+      return [user, (Array.isArray(assigned) ? assigned : [])
+        .filter(role => appRolesById.has(role.id))
+        .map(role => appRolesById.get(role.id))];
+    })));
   }
 
   return {
-    users: users.map(user => ({
+    users: usersWithRoles.map(([user, assignedRoles]) => ({
       user_id: user.user_id,
       name: user.name || user.nickname || user.email || 'Unnamed account',
       email: user.email || '',
@@ -145,7 +126,7 @@ async function listUsers({ page = 0, perPage = 50 } = {}) {
       logins_count: user.logins_count || 0,
       email_verified: user.email_verified === true,
       blocked: user.blocked === true,
-      roles: rolesByUser.get(user.user_id) || []
+      roles: assignedRoles
     })),
     roles: APP_ROLE_NAMES.filter(name => name !== 'Pending Approval' && roles.some(role => role.name === name)),
     total: Number(userResult?.total || users.length),
@@ -193,7 +174,12 @@ async function assignApplicationRole(userId, roleName, actorSubject) {
 
   if (currentNames.includes('System Admin') && nextRole !== 'System Admin') {
     const adminRole = roles.find(role => role.name === 'System Admin');
-    const administrators = adminRole ? await listAllRoleMembers(adminRole.id) : [];
+    const administratorsResult = adminRole
+      ? await managementRequest(`roles/${encodeURIComponent(adminRole.id)}/users?per_page=2&page=0`)
+      : [];
+    const administrators = Array.isArray(administratorsResult)
+      ? administratorsResult
+      : (administratorsResult?.users || []);
     if (administrators.length <= 1) {
       const error = new Error('The last System Admin cannot be removed.');
       error.status = 409;
