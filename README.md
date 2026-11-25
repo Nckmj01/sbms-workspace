@@ -42,3 +42,21 @@ The merge action is not implemented. Reviewed labels are stored with the exact m
 For an evaluation that also measures candidate-filter misses, prepare a manually adjudicated, de-identified record cohort and save it as `SBMS_Data/registration_aligned_labeled_records.json`. Each record must include `record_id`, `reviewed_entity_id`, `full_name`, `national_identification_number`, and `date_of_birth`. Run `npm run evaluate:duplicates` from `backend-api` with `DUPLICATE_EVAL_INPUT` pointing to the cohort and `ML_SERVICE_URL` set to the deployed ML service base URL. The evaluator generates record pairs and applies the same live candidate gate and feature pipeline; it reports results for the supplied cohort and sampling design. It does not invent labels or replace the existing Febrl2 benchmark results.
 
 The API and ML Render services must use the same Neon `DATABASE_URL` and the same `ML_RETRAIN_TOKEN` secret. The database migration is applied by the API startup command in `render.yaml`.
+
+### Auth0 user and role management
+
+The **User Management** page is restricted to accounts whose verified Auth0 token contains the `System Admin` role. Role assignments are made through the Auth0 Management API from the backend; the Management API client secret must never be added to the frontend.
+
+Configure the `sbms-api` Render service with `AUTH0_MGMT_CLIENT_ID` and `AUTH0_MGMT_CLIENT_SECRET` from a machine-to-machine application authorized for the Auth0 Management API. Grant it `read:users`, `read:roles`, `read:role_members`, `update:users`, `create:role_members`, and `delete:role_members`. `AUTH0_MGMT_AUDIENCE` should be `https://<your-auth0-tenant-domain>/api/v2/`. The existing `AUTH0_ISSUER_BASE_URL` supplies the tenant domain unless `AUTH0_DOMAIN` is set explicitly.
+
+The Auth0 Post Login Action must add the assigned Auth0 role names to the same namespaced claim the application already reads. For example:
+
+```js
+exports.onExecutePostLogin = async (event, api) => {
+  const roles = event.authorization?.roles || [];
+  api.idToken.setCustomClaim('https://sbms.org/roles', roles);
+  api.accessToken.setCustomClaim('https://sbms.org/roles', roles);
+};
+```
+
+Deploy and enable that Action in the tenant's Login flow. Without this claim, an assigned account will continue to appear as pending and protected API requests will remain denied. After a role change, the user should sign out and sign in again (or refresh the pending-approval page) to obtain a token with the updated claim. The application prevents users from changing their own role and prevents removal of the last System Admin.

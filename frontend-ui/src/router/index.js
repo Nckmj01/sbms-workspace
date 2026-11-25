@@ -25,6 +25,7 @@ const routes = [
   { path: '/duplicates', name: 'duplicates', component: DuplicatesQueue, meta: { requiresAuth: true, roles: ['System Admin', 'Registration Officer'] } },
   { path: '/reports', name: 'reports', component: ReportsView, meta: { requiresAuth: true, roles: ['System Admin', 'Institution Admin'] } },
   { path: '/dashboard', name: 'dashboard', component: AdminDashboard, meta: { requiresAuth: true, roles: ['System Admin', 'Institution Admin', 'Emergency Response Officer'] } },
+  { path: '/admin/users', name: 'user-management', component: () => import('../components/UserManagement.vue'), meta: { requiresAuth: true, roles: ['System Admin'] } },
   { path: '/profile', alias: '/settings', name: 'profile', component: ProfileSettingsView, meta: { requiresAuth: true } },
   { path: '/unauthorized', name: 'unauthorized', component: () => import('../views/UnauthorizedView.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' }

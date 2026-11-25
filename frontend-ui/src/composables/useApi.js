@@ -34,6 +34,16 @@ export function useApi() {
     return client.get('/api/dashboard/metrics')
   }
 
+  const getManagedUsers = async (page = 0, perPage = 50) => {
+    const client = await createClient()
+    return client.get(`/api/admin/users?page=${page}&per_page=${perPage}`)
+  }
+
+  const setManagedUserRole = async (userId, role) => {
+    const client = await createClient()
+    return client.put(`/api/admin/users/${encodeURIComponent(userId)}/role`, { role })
+  }
+
   // Beneficiaries (Registration & Listing)
   const registerBeneficiary = async (payload) => {
     const client = await createClient()
@@ -185,6 +195,8 @@ export function useApi() {
   }
   return {
     getDashboardMetrics,
+    getManagedUsers,
+    setManagedUserRole,
     registerBeneficiary,
     getBeneficiaries,
     deleteBeneficiary,

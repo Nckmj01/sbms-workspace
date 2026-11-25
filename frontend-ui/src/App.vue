@@ -83,7 +83,7 @@ const isSidebarCollapsed = ref(false)
 const isPublicRoute = computed(() => route.meta?.public === true)
 const userEmail = computed(() => auth0.user.value?.email || 'officer@triageflow.site')
 const userRoles = computed(() => auth0.user.value?.['https://sbms.org/roles'] || [])
-const activeRole = computed(() => userRoles.value[0] || 'System Admin')
+const activeRole = computed(() => userRoles.value[0] || 'Pending Approval')
 
 const currentRouteName = computed(() => route.name ? String(route.name).toUpperCase() : 'PORTAL')
 
@@ -96,7 +96,8 @@ const allRoutes = [
   { path: '/vulnerabilities', label: 'Vulnerabilities', icon: 'exclamation-triangle', roles: ['System Admin', 'Emergency Response Officer'] },
   { path: '/assistance-tracking', label: 'Assistance', icon: 'hand-holding-dollar', roles: ['System Admin', 'Institution Admin', 'Emergency Response Officer'] },
   { path: '/duplicates', label: 'Duplicates Queue', icon: 'copy', roles: ['System Admin', 'Registration Officer'] },
-  { path: '/reports', label: 'Analytics', icon: 'chart-column', roles: ['System Admin', 'Institution Admin'] }
+  { path: '/reports', label: 'Analytics', icon: 'chart-column', roles: ['System Admin', 'Institution Admin'] },
+  { path: '/admin/users', label: 'User Management', icon: 'user-check', roles: ['System Admin'] }
 ]
 
 const filteredNavMenu = computed(() => {

@@ -40,6 +40,7 @@ const locationsRoutes = require('./routes/locations');
 const assistanceRoutes = require('./routes/assistance');
 const notificationsRoutes = require('./routes/notifications');
 const triageRoutes = require('./routes/triage');
+const adminUsersRoutes = require('./routes/adminUsers');
 
 // Mount Protected API Routes
 app.use('/api/beneficiaries', checkJwt, registerRoutes);
@@ -52,6 +53,7 @@ app.use('/api/assistance', checkJwt, assistanceRoutes);
 app.use('/api/notifications', checkJwt, notificationsRoutes);
 app.use('/api/triage', checkJwt, triageRoutes);
 app.use('/api/beneficiaries/triage', checkJwt, triageRoutes);
+app.use('/api/admin/users', checkJwt, adminUsersRoutes);
 
 
 // Dashboard Summary Metrics Endpoint
