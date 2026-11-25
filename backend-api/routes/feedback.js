@@ -442,6 +442,11 @@ router.post('/batch-scan',
       let flagged = 0;
       let comparisonCount = 0;
 
+      // Compare every uploaded row against the beneficiaries that existed
+      // before this batch started. Newly added rows must not become match
+      // candidates for later rows from the same file.
+      const allStudents = await prisma.beneficiary.findMany();
+
       for (let index = 0; index < validRows.length; index++) {
         const rec = validRows[index];
         const registration_number = rec.registration_number || await generateRegistrationNumber();
@@ -457,8 +462,7 @@ router.post('/batch-scan',
           },
         });
 
-        // Use the same candidate threshold, field normalization, and model features as registration.
-        const allStudents = await prisma.beneficiary.findMany();
+        // Apply the registration candidate threshold and model features.
         let wasFlagged = false;
         for (const stu of allStudents) {
           const features = compareBeneficiaries(rec, stu);
