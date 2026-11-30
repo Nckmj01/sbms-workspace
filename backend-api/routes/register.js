@@ -146,7 +146,7 @@ const handleRegistration = async (req, res) => {
       }
     }
 
-    const newStudent = await prisma.$transaction((tx) => createBeneficiaryWithInitialTriage(tx, {
+    const newStudent = await createBeneficiaryWithInitialTriage(prisma, {
       ...req.body,
       registration_number,
       full_name,
@@ -156,7 +156,7 @@ const handleRegistration = async (req, res) => {
       date_of_birth,
       institution_id,
       location_id: finalLocationId,
-    }));
+    });
 
     res.status(201).json({
       status: "success",
@@ -205,17 +205,19 @@ router.get('/me', async (req, res) => {
   try {
     const beneficiary = await resolveAuthenticatedBeneficiary(req, res);
     if (!beneficiary) return;
-    res.json({ success: true, data: {
-      id: beneficiary.id,
-      registration_number: beneficiary.registration_number,
-      full_name: beneficiary.full_name,
-      email: beneficiary.email,
-      phone: beneficiary.phone,
-      status: beneficiary.status,
-      category: beneficiary.category,
-      institution: beneficiary.institution?.name || null,
-      location: beneficiary.location ? [beneficiary.location.ward, beneficiary.location.sub_county, beneficiary.location.county].filter(Boolean).join(', ') : null
-    } });
+    res.json({
+      success: true, data: {
+        id: beneficiary.id,
+        registration_number: beneficiary.registration_number,
+        full_name: beneficiary.full_name,
+        email: beneficiary.email,
+        phone: beneficiary.phone,
+        status: beneficiary.status,
+        category: beneficiary.category,
+        institution: beneficiary.institution?.name || null,
+        location: beneficiary.location ? [beneficiary.location.ward, beneficiary.location.sub_county, beneficiary.location.county].filter(Boolean).join(', ') : null
+      }
+    });
   } catch (error) {
     console.error('Beneficiary self-profile fetch error:', error);
     res.status(500).json({ success: false, error: 'Could not load beneficiary profile.' });
